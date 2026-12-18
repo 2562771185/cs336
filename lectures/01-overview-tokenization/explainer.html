@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 1 讲 · 分词：把文字变成数字</title>
+<style>
+:root{--bg:#faf6ef;--card:#fff;--ink:#2b2622;--ink2:#6b625a;--line:#e8e0d4;--accent:#e2643f;--accent-soft:#fff1ea;--blue:#257de0;--mono:ui-monospace,"SF Mono",Menlo,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 -apple-system,"PingFang SC","Helvetica Neue",sans-serif}
+main{max-width:1000px;margin:0 auto;padding:56px 24px 120px}
+h1,h2,h3{font-family:"Songti SC","Noto Serif SC",Georgia,serif;letter-spacing:.01em}
+h1{font-size:42px;line-height:1.2;margin:6px 0 10px}
+h2{font-size:27px;margin:4px 0 6px}
+h3{font-size:18px;margin:0 0 8px}
+.lead{font-size:19px;color:var(--ink2);margin:0}
+.eyebrow{font:600 12px/1 var(--mono);color:var(--accent);letter-spacing:.14em;text-transform:uppercase}
+.sub{color:var(--ink2);margin:0 0 12px}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:28px 0 0}
+nav a{font-size:14px;color:var(--ink);text-decoration:none;border:1px solid var(--line);background:#fff;padding:6px 12px;border-radius:999px}
+nav a:hover{border-color:var(--accent);color:var(--accent)}
+section{margin-top:72px;scroll-margin-top:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 22px;margin-top:16px}
+.takeaway{border-left:3px solid var(--accent);background:var(--accent-soft);padding:12px 16px;border-radius:0 12px 12px 0;margin-top:16px}
+.takeaway b{color:var(--accent)}
+textarea,input[type=text]{width:100%;font:15px/1.55 var(--mono);border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fffdf9;color:var(--ink);resize:vertical}
+textarea:focus,input:focus{outline:2px solid #f3b9a6;border-color:var(--accent)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button{font:600 14px/1 -apple-system,"PingFang SC",sans-serif;padding:10px 16px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--ink)}
+button.primary{background:var(--ink);border-color:var(--ink);color:#fff}
+button:disabled{opacity:1;background:#f1ece4;color:#a59b90;border-style:dashed;cursor:not-allowed}
+label.toggle{display:inline-flex;gap:8px;align-items:center;font-size:14px;cursor:pointer;user-select:none}
+.chips{display:flex;flex-wrap:wrap;gap:3px;font:14px/1 var(--mono);align-content:flex-start}
+.chip{padding:5px 6px;border-radius:5px;white-space:pre;position:relative}
+.c0{background:#fde3d8}.c1{background:#dbeafb}.c2{background:#dcf2e6}.c3{background:#faefc9}.c4{background:#ebe3fa}
+.chip.hot{background:var(--accent);color:#fff}
+.more{color:var(--ink2);font:13px var(--mono);padding:5px 4px}
+.cut-grid{display:grid;grid-template-columns:150px 1fr 140px;gap:14px 18px;align-items:start;margin-top:18px}
+.cut-name b{display:block;font-size:15px}
+.cut-name span{font-size:12.5px;color:var(--ink2);line-height:1.4;display:block}
+.stat{text-align:right;font:13px/1.4 var(--mono);color:var(--ink2)}
+.stat b{display:block;font-size:22px;color:var(--ink);font-family:-apple-system,sans-serif}
+.meter{height:6px;border-radius:3px;background:#f1ece4;margin-top:6px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--blue);border-radius:3px}
+.split{display:grid;grid-template-columns:1.25fr 1fr;gap:18px}
+@media (max-width:820px){.split{grid-template-columns:1fr}.cut-grid{grid-template-columns:1fr}.stat{text-align:left}}
+.words{display:flex;flex-direction:column;gap:8px}
+.word{display:flex;gap:10px;align-items:center}
+.word .cnt{font:13px var(--mono);color:var(--ink2);min-width:34px}
+.bars{display:flex;flex-direction:column;gap:6px}
+.bar{display:grid;grid-template-columns:120px 1fr 34px;gap:8px;align-items:center;font:13px var(--mono)}
+.bar .lbl{white-space:pre;overflow:hidden;text-overflow:ellipsis;text-align:right}
+.bar .track{height:16px;position:relative}
+.bar .fill{height:100%;background:var(--blue);border-radius:0 4px 4px 0;min-width:3px}
+.bar.win .fill{background:var(--accent)}
+.bar.win .lbl,.bar.win .v{color:var(--accent);font-weight:700}
+.bar .v{color:var(--ink2)}
+.next{font-size:15px;margin:2px 0 12px}
+.next code,.merges code,p code,li code{font-family:var(--mono);background:#f4efe7;padding:1px 6px;border-radius:5px;white-space:pre}
+.merges{font:13px/1.9 var(--mono);max-height:180px;overflow:auto;margin:0;padding-left:28px;color:var(--ink2)}
+.merges li.last{color:var(--accent);font-weight:700}
+.kpis{display:flex;gap:28px;flex-wrap:wrap;margin:6px 0 4px}
+.kpi{font-size:13px;color:var(--ink2)}
+.kpi b{display:block;font-size:24px;color:var(--ink)}
+.chart{position:relative}
+.chart svg{width:100%;height:auto;display:block}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:#fff;font-size:13px;line-height:1.5;padding:8px 10px;border-radius:8px;white-space:nowrap;opacity:0;transition:opacity .1s}
+.tip code{font-family:var(--mono);background:rgba(255,255,255,.16);padding:0 5px;border-radius:4px;white-space:pre}
+input[type=range]{width:220px;accent-color:var(--accent)}
+details.q{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 18px;margin-top:10px}
+details.q summary{cursor:pointer;font-weight:600;list-style:none}
+details.q summary::before{content:"问 ";color:var(--accent);font-family:var(--mono)}
+details.q[open] summary{margin-bottom:8px}
+details.q p{margin:0;color:var(--ink2)}
+.hint li{margin:6px 0}
+footer{margin-top:72px;color:var(--ink2);font-size:13px}
+</style>
+</head>
+<body>
+<main>
+  <div class="eyebrow">CS336 · Lecture 1 · Tokenization</div>
+  <h1>模型不认字，只认数字</h1>
+  <p class="lead">分词器（tokenizer）把文字切成小块，每块换成一个整数 id。切得好不好，决定了模型要读多长的序列、会不会遇到"没见过的字"。下面 4 个实验，边玩边懂。</p>
+  <nav>
+    <a href="#cut">① 四种切法</a><a href="#train">② 一步步训练 BPE</a><a href="#encode">③ 用规则切新句子</a><a href="#curve">④ 词表越大越好吗</a><a href="#quiz">自测</a><a href="#hw">和作业 1 的关系</a>
+  </nav>
+
+  <section id="cut">
+    <div class="eyebrow">实验 ①</div>
+    <h2>同一句话，四种切法</h2>
+    <p class="sub">改下面的句子，试试中文、emoji、生僻词。看每种切法切出多少块、需要多大的词表。</p>
+    <div class="card">
+      <input type="text" id="cutInput" value="Hello, 世界! Tokenization isn't magic 🤖">
+      <div class="cut-grid" id="cutGrid"></div>
+    </div>
+    <div class="takeaway" id="cutTake"></div>
+  </section>
+
+  <section id="train">
+    <div class="eyebrow">实验 ②</div>
+    <h2>BPE：反复合并"最常一起出现的一对"</h2>
+    <p class="sub">字节对编码（Byte Pair Encoding）从 256 个字节起步。每一步数一遍所有相邻的一对，把出现最多的一对合成一个新 token，加进词表。语料默认用作业 1 讲义里的例子，你可以对照讲义的答案。</p>
+    <div class="card">
+      <textarea id="trainCorpus" rows="2">low low low low low lower lower widest widest widest newest newest newest newest newest newest</textarea>
+      <div class="row" style="margin-top:12px">
+        <button class="primary" id="btnStep">合并下一对</button>
+        <button id="btnPlay">自动播放</button>
+        <button id="btnReset">重来</button>
+        <label class="toggle"><input type="checkbox" id="preTok" checked> 先做预分词（pre-tokenization）</label>
+      </div>
+      <div class="kpis" id="trainKpis"></div>
+    </div>
+    <div class="split">
+      <div class="card">
+        <h3>现在每个词被切成</h3>
+        <div class="words" id="trainWords"></div>
+      </div>
+      <div class="card">
+        <h3>相邻对出现次数（前 8）</h3>
+        <p class="next" id="trainNext"></p>
+        <div class="bars" id="trainBars"></div>
+      </div>
+    </div>
+    <div class="card">
+      <h3>学到的合并规则（有顺序）</h3>
+      <ol class="merges" id="trainMerges"></ol>
+    </div>
+    <div class="takeaway">
+      <b>试一试：</b>关掉"预分词"再从头合并。你会看到空格和下一个词被合进同一个 token。预分词先用正则把文本切成词块，合并只在词块内部发生，这样 <code>dog</code>、<code>dog.</code>、<code>dog!</code> 不会各占一个词表位置。频次相同时，本页按作业规定选字典序更大的一对。
+    </div>
+  </section>
+
+  <section id="encode">
+    <div class="eyebrow">实验 ③</div>
+    <h2>用学到的规则，切一句新话</h2>
+    <p class="sub">编码（encode）不重新数频次，只按训练时的顺序依次套用合并规则。规则来自实验 ④ 的故事语料。把鼠标放在色块上看 token id。</p>
+    <div class="card">
+      <input type="text" id="encInput" value="The little dog found a shiny stone. 小狗很开心。">
+      <div class="kpis" id="encKpis"></div>
+      <div class="chips" id="encChips"></div>
+    </div>
+    <div class="takeaway" id="encTake"></div>
+  </section>
+
+  <section id="curve">
+    <div class="eyebrow">实验 ④</div>
+    <h2>词表越大，序列越短，但收益递减</h2>
+    <p class="sub">在一段小故事语料上训练 BPE，记录每次合并后的压缩率（compression ratio）：平均每个 token 代表几个字节。蓝线是训练语料本身，橙线是一段训练时没见过的新故事。把鼠标移到曲线上，看每一步学到了什么。</p>
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <label class="toggle">合并次数 <input type="range" id="nMerges" min="20" max="500" step="10" value="300"> <b id="nMergesV">300</b></label>
+        <span class="kpi" id="curveInfo"></span>
+      </div>
+      <div class="chart" id="chart"><div class="tip" id="tip"></div></div>
+      <details style="margin-top:10px"><summary style="cursor:pointer;color:var(--ink2);font-size:14px">编辑语料（可以贴你自己的文本）</summary>
+        <textarea id="storyCorpus" rows="8" style="margin-top:10px"></textarea>
+      </details>
+    </div>
+    <div class="takeaway" id="curveTake"></div>
+  </section>
+
+  <section id="quiz">
+    <div class="eyebrow">自测</div>
+    <h2>先自己答，再点开</h2>
+    <details class="q"><summary>为什么现代 LLM 用字节级 BPE，而不直接拿字符当词表？</summary><p>Unicode 有 15 万多个字符，大部分很少出现，放进词表浪费参数，而且仍可能遇到没见过的字符。字节只有 256 种，任何文本都能表示，永远不会遇到未登录词（OOV）。纯字节序列太长，BPE 再把常见的字节串合并，把长度压下来。</p></details>
+    <details class="q"><summary>关掉预分词，会学到什么奇怪的 token？为什么要避免？</summary><p>会出现跨词边界的 token，比如 "t␣n"、"dog." 。词表位置浪费在标点和空格的组合上，同一个词的不同变体变成毫不相关的 id，模型要分别学它们。</p></details>
+    <details class="q"><summary>词表是不是越大越好？</summary><p>不是。词表大，序列短，注意力计算便宜，同样的上下文窗口能装更多文字。代价是嵌入层（embedding）和输出层变大，罕见 token 见得少、学不好。实验 ④ 的曲线也显示收益递减。</p></details>
+    <details class="q"><summary>同样的意思，中文为什么在 GPT-2 分词器里花的 token 比英文多？</summary><p>一个汉字的 UTF-8 编码占 3 个字节。GPT-2 的训练语料以英文为主，很少学到汉字字节的合并，所以一个汉字常被切成 2–3 个 token。实验 ③ 里把语料换成纯英文，再看中文怎么被切。</p></details>
+    <details class="q"><summary>编码新文本时，为什么要按合并的先后顺序套用，而不是贪心匹配最长的 token？</summary><p>训练时后面的合并建立在前面合并的结果上。按顺序（rank）套用，才能复现训练时的切法。贪心最长匹配是另一种算法，切出来的结果可能不同。</p></details>
+  </section>
+
+  <section id="hw">
+    <div class="eyebrow">下一步</div>
+    <h2>和作业 1 的关系</h2>
+    <p class="sub">本页只演示算法的思路，故意没处理下面这些问题。它们是作业的难点，留给你自己设计：</p>
+    <div class="card"><ul class="hint">
+      <li><b>特殊 token</b>：<code>&lt;|endoftext|&gt;</code> 要整体保留，不能被切开，也不能参与合并。</li>
+      <li><b>速度</b>：本页每一步都重新数全部相邻对。语料有几 GB 时这样太慢。想一想：一次合并之后，哪些相邻对的计数会变？</li>
+      <li><b>预分词并行</b>：大文件怎么切成几段交给多个进程，又不把一个词切断？</li>
+      <li><b>编码大文件</b>：内存放不下整个文件时，怎么流式编码？</li>
+    </ul></div>
+  </section>
+
+  <footer>配套：lectures/01-overview-tokenization/notes.md · 讲义 assignments/a1-basics/cs336_assignment1_basics.pdf</footer>
+</main>
+
+<script>
+const enc = new TextEncoder();
+const dec = new TextDecoder('utf-8', {fatal: true});
+// GPT-2 风格的预分词正则
+const PRE = /'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+/gu;
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+function show(bytes) {
+  try { return dec.decode(new Uint8Array(bytes)).replace(/ /g, '␣').replace(/\n/g, '⏎'); }
+  catch { return bytes.map(b => '‹' + b.toString(16).padStart(2, '0') + '›').join(''); }
+}
+function cmpBytes(x, y) {
+  for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return x.length - y.length;
+}
+function mergeIds(ids, a, b, id) {
+  const out = [];
+  for (let i = 0; i < ids.length; i++) {
+    if (i < ids.length - 1 && ids[i] === a && ids[i + 1] === b) { out.push(id); i++; }
+    else out.push(ids[i]);
+  }
+  return out;
+}
+
+class BPE {
+  constructor(text, pre = true) {
+    this.vocab = Array.from({length: 256}, (_, i) => [i]);
+    this.merges = [];
+    const m = new Map();
+    for (const w of (pre ? (text.match(PRE) || []) : (text ? [text] : []))) m.set(w, (m.get(w) || 0) + 1);
+    this.words = [...m].map(([w, c]) => ({w, c, ids: [...enc.encode(w)]}));
+    this.nBytes = this.words.reduce((s, w) => s + w.ids.length * w.c, 0);
+  }
+  pairs() {
+    const m = new Map();
+    for (const {ids, c} of this.words)
+      for (let i = 0; i < ids.length - 1; i++) { const k = ids[i] + ',' + ids[i + 1]; m.set(k, (m.get(k) || 0) + c); }
+    return m;
+  }
+  cmp(k1, k2) {
+    const [a1, b1] = k1.split(',').map(Number), [a2, b2] = k2.split(',').map(Number);
+    return cmpBytes(this.vocab[a1], this.vocab[a2]) || cmpBytes(this.vocab[b1], this.vocab[b2]);
+  }
+  ranked() {
+    return [...this.pairs()].sort((x, y) => y[1] - x[1] || this.cmp(y[0], x[0]));
+  }
+  best() {
+    let bk = null, bc = 0;
+    for (const [k, c] of this.pairs()) if (c > bc || (c === bc && this.cmp(k, bk) > 0)) { bk = k; bc = c; }
+    return bk ? {key: bk, count: bc} : null;
+  }
+  step() {
+    const b = this.best();
+    if (!b) return null;
+    const [a, c] = b.key.split(',').map(Number);
+    const id = this.vocab.length;
+    this.vocab.push([...this.vocab[a], ...this.vocab[c]]);
+    this.merges.push({a, b: c, id, count: b.count});
+    for (const w of this.words) w.ids = mergeIds(w.ids, a, c, id);
+    return this.merges.at(-1);
+  }
+  nTokens() { return this.words.reduce((s, w) => s + w.ids.length * w.c, 0); }
+  tok(id) { return show(this.vocab[id]); }
+  encode(text, k = Infinity) {
+    const rank = new Map(this.merges.slice(0, k).map((m, i) => [m.a + ',' + m.b, i]));
+    const out = [];
+    for (const chunk of (text.match(PRE) || [])) {
+      let ids = [...enc.encode(chunk)];
+      for (;;) {
+        let bi = -1, br = Infinity;
+        for (let i = 0; i < ids.length - 1; i++) {
+          const r = rank.get(ids[i] + ',' + ids[i + 1]);
+          if (r !== undefined && r < br) { br = r; bi = i; }
+        }
+        if (bi < 0) break;
+        const m = this.merges[br];
+        ids = mergeIds(ids, m.a, m.b, m.id);
+      }
+      out.push(...ids);
+    }
+    return out;
+  }
+}
+
+function chipsHTML(labels, {max = 120, hot = null, titles = null} = {}) {
+  const shown = labels.slice(0, max).map((t, i) =>
+    '<span class="chip ' + (hot && hot[i] ? 'hot' : 'c' + (i % 5)) + '"' + (titles ? ' title="' + esc(titles[i]) + '"' : '') + '>' + esc(t) + '</span>').join('');
+  return shown + (labels.length > max ? '<span class="more">…还有 ' + (labels.length - max) + ' 块</span>' : '');
+}
+
+/* ---------- 实验 ④：故事语料 ---------- */
+const STORY = 'Once upon a time, there was a little dog named Max. Max liked to play in the park with his friend, a small red ball. One day, the ball rolled under a big tree. Max looked and looked, but he could not find it. He was very sad. Then a kind girl named Lily came to the park. She saw the sad little dog and asked, "What is wrong?" Max barked at the tree. Lily looked under the tree and found the red ball. She gave the ball to Max. Max was so happy! He wagged his tail and licked her hand. From that day on, Max and Lily played in the park every day. They were the best of friends.\n' +
+'Once upon a time, there was a little girl named Sue. Sue had a shiny blue box. She liked to keep her toys in the box. One day, her mom said, "Sue, it is time to clean your room." Sue did not want to clean. She wanted to play. But then she found her old teddy bear under the bed. She was so happy to see him! She hugged the bear and put him in the shiny box. Then she cleaned the whole room. Her mom smiled and gave her a big hug.\n' +
+'从前，有一只小狗叫小白。小白很喜欢在公园里玩球。有一天，球滚到了大树下面，小白找不到它，很难过。一个小女孩走过来，帮小白找到了球。小白很开心，从那天起，它们每天都在公园里一起玩。';
+$('storyCorpus').value = STORY;
+
+const HELDOUT = 'Once upon a time, there was a little cat named Tom. Tom liked to sleep in the sun. One day, he saw a big bird in the tree. He wanted to play with the bird, but the bird flew away. Tom was sad. Then his friend, a small dog, came to play with him. They ran in the park and had a lot of fun. Tom was happy again.';
+let model = null, curve = [];
+function trainStory() {
+  const N = +$('nMerges').value;
+  $('nMergesV').textContent = N;
+  model = new BPE($('storyCorpus').value, true);
+  curve = [{k: 0, r: 1, m: null}];
+  for (let k = 1; k <= N; k++) {
+    const m = model.step();
+    if (!m) break;
+    curve.push({k, r: model.nBytes / model.nTokens(), m});
+  }
+  const hb = enc.encode(HELDOUT).length;
+  for (const p of curve) p.h = hb / model.encode(HELDOUT, p.k).length;
+  drawCurve();
+  renderEncode();
+  renderCut();
+}
+
+function drawCurve() {
+  const W = 900, H = 300, L = 48, R = 120, T = 16, B = 40;
+  const n = curve.length - 1, maxR = Math.max(...curve.map(p => Math.max(p.r, p.h)));
+  const yMax = Math.ceil(maxR + 0.2);
+  const x = k => L + (W - L - R) * (n ? k / n : 0);
+  const y = r => T + (H - T - B) * (1 - (r - 1) / (yMax - 1));
+  let g = '';
+  for (let v = 1; v <= yMax; v += (yMax > 6 ? 2 : 1)) {
+    g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#efe9df"/>' +
+         '<text x="' + (L - 8) + '" y="' + (y(v) + 4) + '" text-anchor="end" font-size="12" fill="#666">' + v + '</text>';
+  }
+  const step = n > 200 ? 100 : 50;
+  for (let k = 0; k <= n; k += step)
+    g += '<text x="' + x(k) + '" y="' + (H - B + 18) + '" text-anchor="middle" font-size="12" fill="#666">' + k + '</text>';
+  g += '<text x="' + ((L + W - R) / 2) + '" y="' + (H - 4) + '" text-anchor="middle" font-size="12" fill="#666">合并次数（词表大小 = 256 + 合并次数）</text>' +
+       '<text x="' + L + '" y="' + (T - 4) + '" font-size="12" fill="#666">字节 / token</text>';
+  const line = f => curve.map((p, i) => (i ? 'L' : 'M') + x(p.k).toFixed(1) + ' ' + y(f(p)).toFixed(1)).join('');
+  const last = curve.at(-1);
+  const svg = '<svg viewBox="0 0 ' + W + ' ' + H + '">' + g +
+    '<path d="' + line(p => p.r) + '" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round"/>' +
+    '<path d="' + line(p => p.h) + '" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round"/>' +
+    '<text x="' + (x(last.k) + 8) + '" y="' + (y(last.r) + 4) + '" font-size="12" fill="#191919"><tspan font-weight="600">' + last.r.toFixed(2) + '</tspan> 训练语料</text>' +
+    '<text x="' + (x(last.k) + 8) + '" y="' + (y(last.h) + 4) + '" font-size="12" fill="#191919"><tspan font-weight="600">' + last.h.toFixed(2) + '</tspan> 新文本</text>' +
+    '<line id="cross" y1="' + T + '" y2="' + (H - B) + '" stroke="#999" stroke-dasharray="3 3" opacity="0"/>' +
+    '<circle id="dot" r="5" fill="#257de0" stroke="#fff" stroke-width="2" opacity="0"/>' +
+    '<circle id="dot2" r="5" fill="#f47230" stroke="#fff" stroke-width="2" opacity="0"/>' +
+    '<rect id="hit" x="' + L + '" y="0" width="' + (W - L - R) + '" height="' + H + '" fill="transparent"/></svg>';
+  const box = $('chart');
+  box.querySelector('svg')?.remove();
+  box.insertAdjacentHTML('beforeend', svg);
+  const svgEl = box.querySelector('svg'), tip = $('tip');
+  svgEl.querySelector('#hit').addEventListener('mousemove', e => {
+    const rect = svgEl.getBoundingClientRect();
+    const px = (e.clientX - rect.left) * W / rect.width;
+    const k = Math.max(0, Math.min(n, Math.round((px - L) / (W - L - R) * n)));
+    const p = curve[k];
+    const cross = svgEl.querySelector('#cross'), dot = svgEl.querySelector('#dot');
+    cross.setAttribute('x1', x(k)); cross.setAttribute('x2', x(k)); cross.setAttribute('opacity', 1);
+    dot.setAttribute('cx', x(k)); dot.setAttribute('cy', y(p.r)); dot.setAttribute('opacity', 1);
+    const dot2 = svgEl.querySelector('#dot2');
+    dot2.setAttribute('cx', x(k)); dot2.setAttribute('cy', y(p.h)); dot2.setAttribute('opacity', 1);
+    tip.innerHTML = p.m
+      ? '第 ' + k + ' 次合并：<code>' + esc(model.tok(p.m.a)) + '</code> + <code>' + esc(model.tok(p.m.b)) + '</code> → <code>' + esc(model.tok(p.m.id)) + '</code><br>词表 ' + (256 + k) + ' · 训练语料 ' + p.r.toFixed(2) + ' · 新文本 ' + p.h.toFixed(2) + ' 字节/token'
+      : '还没合并：每个字节就是一个 token<br>词表 256 · 平均 1.00 字节/token';
+    const sx = x(k) * rect.width / W, sy = y(p.r) * rect.height / H;
+    tip.style.left = Math.min(sx + 12, rect.width - tip.offsetWidth - 4) + 'px';
+    tip.style.top = Math.max(0, sy - tip.offsetHeight - 12) + 'px';
+    tip.style.opacity = 1;
+  });
+  svgEl.querySelector('#hit').addEventListener('mouseleave', () => {
+    tip.style.opacity = 0;
+    svgEl.querySelector('#cross').setAttribute('opacity', 0);
+    svgEl.querySelector('#dot').setAttribute('opacity', 0);
+    svgEl.querySelector('#dot2').setAttribute('opacity', 0);
+  });
+  const half = Math.round(n / 5);
+  const g1 = curve[half].h - 1, g2 = curve[n].h - curve[half].h;
+  $('curveInfo').textContent = '语料 ' + model.nBytes + ' 字节 · 实际合并 ' + n + ' 次';
+  $('curveTake').innerHTML = n < 10 ? '语料太短，学不到多少规则。' :
+    '<b>看橙线：</b>在没见过的新文本上，前 ' + half + ' 次合并把压缩率提高了 ' + g1.toFixed(2) + '，后面 ' + (n - half) + ' 次（多 4 倍）只再提高 ' + g2.toFixed(2) + '。最常见的组合（<code>␣the</code>、<code>ed</code>）先被学走，越往后学到的 token 越罕见，很多只在训练语料里出现（比如人名 <code>␣Max</code>）。蓝线一直涨，是因为分词器把训练语料"背"了下来，这是分词器的过拟合。所以真实分词器要在几 GB 的语料上训练：GPT-2 词表 50,257 个 token，在英文上约 4 字节/token。';
+}
+
+/* ---------- 实验 ①：四种切法 ---------- */
+function renderCut() {
+  const t = $('cutInput').value;
+  const bytes = [...enc.encode(t)];
+  const chars = [...t].map(c => c === ' ' ? '␣' : c);
+  const words = (t.match(/[\p{L}\p{N}_']+|[^\s\p{L}\p{N}_']/gu) || []);
+  const bpeIds = model ? model.encode(t) : [];
+  const rows = [
+    {name: '字符', note: '词表 ≈ 15 万个 Unicode 字符，多数极少出现', labels: chars},
+    {name: '字节', note: '词表只有 256，什么都能表示，但序列最长', labels: bytes.map(b => b.toString(16).padStart(2, '0'))},
+    {name: '词', note: '序列最短，但词表无限大；没见过的词怎么办？中文没有空格怎么切？', labels: words},
+    {name: 'BPE', note: '词表 = 256 + ' + (model ? model.merges.length : 0) + ' 条合并（来自实验 ④）', labels: bpeIds.map(id => model.tok(id)), titles: bpeIds.map(id => 'id ' + id)},
+  ];
+  const maxN = Math.max(...rows.map(r => r.labels.length), 1);
+  $('cutGrid').innerHTML = rows.map(r =>
+    '<div class="cut-name"><b>' + r.name + '</b><span>' + r.note + '</span></div>' +
+    '<div class="chips">' + chipsHTML(r.labels, {titles: r.titles}) + '</div>' +
+    '<div class="stat"><b>' + r.labels.length + '</b>块 · ' + (bytes.length / Math.max(1, r.labels.length)).toFixed(2) + ' 字节/块<div class="meter"><i style="width:' + (100 * r.labels.length / maxN) + '%"></i></div></div>'
+  ).join('');
+  const zh = [...t].filter(c => /\p{Script=Han}/u.test(c));
+  $('cutTake').innerHTML = '<b>注意字节那一行：</b>' + (zh.length ? '"' + esc(zh[0]) + '" 一个汉字占 ' + enc.encode(zh[0]).length + ' 个字节；' : '') +
+    'emoji 常占 4 个字节。字节级只要 256 个"字母"就能写出任何语言，代价是序列长。BPE 在两者之间折中：词表可控，序列也不太长。';
+}
+
+/* ---------- 实验 ③：编码 ---------- */
+function renderEncode() {
+  const t = $('encInput').value;
+  const ids = model.encode(t);
+  const nb = enc.encode(t).length;
+  $('encKpis').innerHTML = '<div class="kpi"><b>' + nb + '</b>字节</div><div class="kpi"><b>' + ids.length + '</b>token</div><div class="kpi"><b>' + (nb / Math.max(1, ids.length)).toFixed(2) + '</b>字节/token</div>';
+  $('encChips').innerHTML = chipsHTML(ids.map(id => model.tok(id)), {max: 400, titles: ids.map(id => 'id ' + id + (id < 256 ? '（原始字节）' : '（第 ' + (id - 255) + ' 条合并）'))});
+  const raw = ids.filter(id => id < 256).length;
+  $('encTake').innerHTML = '<b>' + raw + ' 个 token 还是原始字节</b>（id &lt; 256）。语料里没见过的组合就合并不起来，只能退回到字节，但永远不会"不认识"。打个语料里没有的词，比如 <code>transformer</code>，看它被切成几块。';
+}
+
+/* ---------- 实验 ②：逐步训练 ---------- */
+let tm = null, timer = null;
+function resetTrain() {
+  stopPlay();
+  tm = new BPE($('trainCorpus').value, $('preTok').checked);
+  renderTrain();
+}
+function renderTrain() {
+  const last = tm.merges.at(-1);
+  const words = [...tm.words].sort((a, b) => b.c - a.c).slice(0, 12);
+  $('trainWords').innerHTML = words.map(w =>
+    '<div class="word"><span class="cnt">×' + w.c + '</span><div class="chips">' +
+    chipsHTML(w.ids.map(id => tm.tok(id)), {hot: last ? w.ids.map(id => id === last.id) : null, max: 60}) + '</div></div>').join('') +
+    (tm.words.length > 12 ? '<span class="more">…共 ' + tm.words.length + ' 个不同的词块</span>' : '');
+  const ranked = tm.ranked().slice(0, 8);
+  const top = ranked[0];
+  const lab = k => { const [a, b] = k.split(',').map(Number); return tm.tok(a) + ' ' + tm.tok(b); };
+  $('trainNext').innerHTML = top
+    ? '下一步合并 <code>' + top[0].split(',').map(i => esc(tm.tok(+i))).join('</code> + <code>') + '</code>，出现 ' + top[1] + ' 次'
+    : '没有相邻对了，每个词块都成了一个 token。';
+  $('trainBars').innerHTML = ranked.map((p, i) =>
+    '<div class="bar' + (i === 0 ? ' win' : '') + '"><span class="lbl">' + esc(lab(p[0])) + '</span><div class="track"><div class="fill" style="width:' + (100 * p[1] / top[1]) + '%"></div></div><span class="v">' + p[1] + '</span></div>').join('');
+  $('trainMerges').innerHTML = tm.merges.length
+    ? tm.merges.map((m, i) => '<li' + (i === tm.merges.length - 1 ? ' class="last"' : '') + '><code>' + esc(tm.tok(m.a)) + '</code> + <code>' + esc(tm.tok(m.b)) + '</code> → <code>' + esc(tm.tok(m.id)) + '</code>（' + m.count + ' 次）</li>').join('')
+    : '<li style="list-style:none;margin-left:-28px">还没有规则。点"合并下一对"。</li>';
+  $('trainMerges').scrollTop = 1e6;
+  $('trainKpis').innerHTML = '<div class="kpi"><b>' + (256 + tm.merges.length) + '</b>词表大小</div><div class="kpi"><b>' + tm.nTokens() + '</b>语料 token 数</div><div class="kpi"><b>' + tm.nBytes + '</b>语料字节数</div>';
+  $('btnStep').disabled = !top;
+  if (!top) stopPlay();
+}
+function stopPlay() { clearInterval(timer); timer = null; $('btnPlay').textContent = '自动播放'; }
+$('btnStep').onclick = () => { tm.step(); renderTrain(); };
+$('btnReset').onclick = resetTrain;
+$('preTok').onchange = resetTrain;
+$('btnPlay').onclick = () => {
+  if (timer) return stopPlay();
+  $('btnPlay').textContent = '暂停';
+  timer = setInterval(() => { if (!tm.step()) stopPlay(); renderTrain(); }, 700);
+};
+let deb;
+const debounce = (fn, ms = 250) => () => { clearTimeout(deb); deb = setTimeout(fn, ms); };
+$('trainCorpus').oninput = debounce(resetTrain);
+$('cutInput').oninput = renderCut;
+$('encInput').oninput = renderEncode;
+$('nMerges').oninput = debounce(trainStory, 120);
+$('storyCorpus').oninput = debounce(trainStory, 400);
+
+resetTrain();
+trainStory();
+</script>
+</body>
+</html>

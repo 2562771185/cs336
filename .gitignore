@@ -1,0 +1,15 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# 视频软链接、数据集、训练产物
+/videos
+data/
+checkpoints/
+wandb/
+*.pt
+*.npy
+*.bin
