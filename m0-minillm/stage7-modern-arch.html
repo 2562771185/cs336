@@ -1,0 +1,903 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 7 站（前沿架构）· RoPE、MoE 混合专家与 Vision-Language 多模态</title>
+<style>
+:root{
+  --bg:#faf6ef;
+  --card:#ffffff;
+  --soft:#f5efe5;
+  --ink:#26211d;
+  --ink2:#6b6158;
+  --ink3:#9c9186;
+  --line:#e6ddd0;
+  --accent:#df5d38;
+  --accent-soft:#fff0ea;
+  --blue:#2574d8;
+  --blue-soft:#eaf3ff;
+  --green:#1f8a5b;
+  --green-soft:#e7f7ef;
+  --amber:#b87614;
+  --amber-soft:#fdf5e3;
+  --purple:#6c4bc4;
+  --purple-soft:#f1ecfe;
+  --red:#c93737;
+  --red-soft:#fdecec;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --serif:"Songti SC","Noto Serif SC",Georgia,serif;
+  --sans:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15.5px/1.75 var(--sans);-webkit-font-smoothing:antialiased}
+main{max-width:1080px;margin:0 auto;padding:48px 24px 130px}
+h1,h2,h3{font-family:var(--serif);letter-spacing:.01em;margin:0}
+h1{font-size:38px;line-height:1.22;margin-top:8px}
+h2{font-size:26px;line-height:1.3;margin-top:6px}
+h3{font-size:16.5px;line-height:1.4;margin-bottom:8px;font-family:var(--sans);font-weight:700}
+p{margin:8px 0}
+code{font-family:var(--mono);font-size:12.8px;background:#f2ebe0;padding:2px 6px;border-radius:5px;color:#5a3222}
+.eyebrow{font:700 12px/1 var(--mono);color:var(--accent);letter-spacing:.14em;text-transform:uppercase}
+.lead{font-size:17.5px;color:var(--ink2);margin:12px 0 0;max-width:860px}
+.sub{color:var(--ink2);margin:6px 0 0;font-size:14.8px}
+
+.nav-pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.nav-pills a{font-size:13.5px;color:var(--ink);text-decoration:none;background:#fff;border:1px solid var(--line);padding:6px 13px;border-radius:999px;transition:all .15s}
+.nav-pills a:hover{border-color:var(--accent);color:var(--accent)}
+
+section{margin-top:78px;scroll-margin-top:24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px 24px;margin-top:16px;box-shadow:0 2px 10px rgba(38,33,29,.025)}
+.takeaway{border-left:3.5px solid var(--accent);background:var(--accent-soft);padding:13px 16px;border-radius:0 12px 12px 0;margin-top:14px;font-size:14.5px}
+.takeaway b{color:var(--accent)}
+
+.row{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+.between{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+.split{display:grid;grid-template-columns:1.1fr 1fr;gap:20px;align-items:start}
+.split-eq{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+
+button{font:600 13.5px/1 var(--sans);padding:9px 14px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;transition:all .15s}
+button:hover{border-color:var(--ink)}
+button.active{background:var(--ink);border-color:var(--ink);color:#fff}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover{background:#c94d2b;border-color:#c94d2b}
+button.ghost{background:var(--soft);border-color:transparent}
+button.ghost:hover{border-color:var(--line)}
+input[type=range]{accent-color:var(--accent);cursor:pointer}
+label.toggle{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;cursor:pointer;user-select:none;background:var(--soft);padding:6px 12px;border-radius:999px}
+
+/* Hero Full-Pipeline Animation */
+.anim-svg-wrap{background:#fffdf9;border:1px solid var(--line);border-radius:14px;padding:12px 10px 8px;margin-top:14px;overflow-x:auto}
+.anim-svg{width:100%;min-width:780px;height:auto;display:block}
+.anim-narration{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;padding:14px 16px;border-radius:12px;background:var(--soft);border-left:4px solid var(--blue)}
+.anim-narration.mode-warn{border-left-color:var(--accent);background:var(--accent-soft)}
+.anim-narration.mode-ok{border-left-color:var(--green);background:var(--green-soft)}
+.stage-pill{display:inline-block;font:700 11px/1 var(--mono);padding:4px 8px;border-radius:999px;background:var(--blue);color:#fff;margin-right:8px}
+.stage-pill.warn{background:var(--accent)}
+.stage-pill.ok{background:var(--green)}
+.shape-tag{font:600 12px/1.3 var(--mono);color:var(--ink2);background:rgba(255,255,255,.9);border:1px solid var(--line);padding:5px 10px;border-radius:8px;white-space:nowrap}
+.step-dots{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.step-dot{font:600 11.5px/1 var(--mono);padding:5px 9px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink2);cursor:pointer}
+.step-dot.cur{background:var(--ink);border-color:var(--ink);color:#fff}
+.pulse-ring{animation:ringPulse 1.1s ease-out infinite}
+@keyframes ringPulse{0%{opacity:.9;r:6}100%{opacity:0;r:16}}
+
+/* Shared */
+.kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px}
+.kpi{background:var(--soft);border-radius:12px;padding:12px 14px}
+.kpi span{display:block;font-size:12px;color:var(--ink2)}
+.kpi b{display:block;font:700 22px/1.25 var(--mono);margin-top:3px}
+.kpi small{display:block;font-size:11.5px;color:var(--ink2);margin-top:3px;line-height:1.35}
+.banner{padding:12px 15px;border-radius:12px;background:var(--soft);font-size:14px;border-left:4px solid var(--blue);margin-top:12px}
+.banner.ok{background:var(--green-soft);border-left-color:var(--green)}
+.banner.warn{background:var(--accent-soft);border-left-color:var(--accent)}
+.banner.bad{background:var(--red-soft);border-left-color:var(--red)}
+.tabs-bar{display:flex;gap:8px;border-bottom:1.5px solid var(--line);padding-bottom:12px;margin-bottom:16px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+.chart-wrap{background:#fffdf9;border:1px solid var(--line);border-radius:14px;padding:14px}
+.chart-wrap svg{width:100%;height:auto;display:block}
+
+/* Section 2: MoE Experts */
+.exp-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:14px}
+.exp-card{border:1.5px solid var(--line);border-radius:12px;padding:11px 12px;background:#fffdf9;transition:all .2s;text-align:center}
+.exp-card.active-exp{border-color:var(--accent);background:var(--accent-soft);transform:translateY(-2px);box-shadow:0 4px 12px rgba(223,93,56,.14)}
+.exp-card.shared-exp{border-color:var(--green);background:var(--green-soft)}
+.exp-card.sleep-exp{opacity:.42;background:#f4f0e9}
+.exp-card.overload{border-color:var(--red);background:var(--red-soft);animation:pulseRed 1.3s infinite}
+@keyframes pulseRed{0%,100%{background:#fdecec}50%{background:#fad0d0}}
+.exp-bar{height:8px;border-radius:999px;background:#ece4d8;overflow:hidden;margin-top:8px}
+.exp-bar i{display:block;height:100%;border-radius:999px;transition:width .25s}
+
+/* Section 3: VLM Patch Grid & Unified Sequence */
+.vlm-grid-wrap{display:flex;justify-content:center;padding:12px;background:#fffdf9;border:1px solid var(--line);border-radius:14px}
+.patch-grid{display:grid;gap:2px;background:#26211d;padding:4px;border-radius:10px;width:270px;height:270px}
+.pcell{border-radius:3px;cursor:pointer;display:flex;align-items:center;justify-content:center;font:700 10px var(--mono);color:rgba(255,255,255,.88);transition:all .15s;border:1.5px solid transparent}
+.pcell:hover{transform:scale(1.06);z-index:2}
+.pcell.sel{border-color:#fff;box-shadow:0 0 0 2px var(--accent);transform:scale(1.08);z-index:3}
+.seq-strip{display:flex;flex-wrap:wrap;gap:5px;padding:12px;background:#26211d;border-radius:12px;margin-top:12px;font:12px/1.3 var(--mono)}
+.st{padding:5px 7px;border-radius:6px;white-space:nowrap}
+.st-sp{background:#3e3731;color:#ffd27d;font-weight:700}
+.st-vis{background:#2574d8;color:#fff;font-weight:600}
+.st-vis.hi{background:var(--accent);box-shadow:0 0 0 2px #fff}
+.st-txt{background:#1f8a5b;color:#fff;font-weight:600}
+
+/* Quiz */
+.quiz-item{border-top:1px solid var(--line);padding-top:16px;margin-top:16px}
+.quiz-item:first-child{border-top:none;padding-top:0;margin-top:0}
+.quiz-opts{display:grid;gap:8px;margin-top:10px}
+.q-opt{text-align:left;border-radius:12px;padding:11px 14px;font-weight:500;line-height:1.5}
+.q-opt.correct{background:var(--green-soft);border-color:var(--green);color:#145c3c}
+.q-opt.wrong{background:var(--red-soft);border-color:var(--red);color:#8f2222}
+.q-fb{margin-top:10px;font-size:14px;padding:10px 14px;border-radius:10px;background:var(--soft);display:none}
+.q-fb.show{display:block}
+
+@media (max-width:860px){
+  .split,.split-eq{grid-template-columns:1fr}
+  .kpi-grid,.exp-grid{grid-template-columns:repeat(2,1fr)}
+  h1{font-size:29px}
+}
+
+/* Unified 7-Stage Top Navigation */
+.site-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;margin-bottom:26px;background:#fff;border:1px solid var(--line);border-radius:14px;font-size:13px}
+.site-bar a{text-decoration:none;color:var(--ink2);padding:5px 10px;border-radius:999px;transition:all .15s;font-weight:600}
+.site-bar a:hover{background:var(--soft);color:var(--ink)}
+.site-bar a.home-link{color:var(--accent);background:var(--accent-soft)}
+.site-bar a.home-link:hover{background:var(--accent);color:#fff}
+.site-bar a.cur-stage{background:var(--ink);color:#fff}
+.site-bar .stage-links{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+</style>
+</head>
+<body>
+<main>
+  <nav class="site-bar" aria-label="全站导航">
+    <a class="home-link" href="../index.html">← 0→1→10 主页</a>
+    <div class="stage-links"><a href="stage1-blackbox.html" class="">1 · 黑盒</a><a href="stage2-bpe.html" class="">2 · BPE</a><a href="stage3-systems.html" class="">3 · 算力</a><a href="stage4-data-scaling.html" class="">4 · 数据</a><a href="stage5-posttraining.html" class="">5 · 对齐</a><a href="stage6-reasoning.html" class="">6 · 推理</a><a href="stage7-modern-arch.html" class="cur-stage">7 · 前沿</a></div>
+    <div class="stage-links"><a href="stage6-reasoning.html">← 上一站</a></div>
+  </nav>
+  <header>
+    <div class="eyebrow">LLM 0 → 1 → 10 · 第 7 站（前沿架构篇）· RoPE · MoE · VLM</div>
+    <h1>现代顶配 LLM 三大杀器：RoPE、MoE 混合专家与多模态 VLM</h1>
+    <p class="lead">前面 6 站打通了核心骨架；这一站补齐当今 2025–2026 前沿大模型（DeepSeek-V3 / Llama-4 / Qwen2.5-VL / Gemini）真正拉爆上限的三块硬核拼图：<strong>旋转位置编码 RoPE</strong>、<strong>稀疏激活 MoE</strong>，以及<strong>把图片塞进文本 LLM 的 Vision-Language 架构</strong>。</p>
+
+    <nav class="nav-pills">
+      <a href="#overview">全貌联动动画</a>
+      <a href="#s1">① RoPE 旋转位置编码</a>
+      <a href="#s2">② MoE 混合专家</a>
+      <a href="#s3">③ VLM 图片怎么塞进 LLM</a>
+      <a href="#s4">④ 4 题硬核自测</a>
+      <a href="stage6-reasoning.html">← 回第 6 站总览</a>
+    </nav>
+
+    <!-- ==================== HERO FULL-PIPELINE OVERVIEW ANIMATION ==================== -->
+    <div class="card" id="overview" style="margin-top:24px">
+      <div class="between">
+        <div>
+          <div class="eyebrow">FULL PIPELINE · 三大前沿模块全貌动画</div>
+          <h3 style="margin:4px 0 0;font-size:18px">一键切换看清三大杀器分别插在 Transformer 的哪一环</h3>
+        </div>
+        <div class="row">
+          <button id="ov-m-rope" class="active">① RoPE（Attention 内旋转 Q,K）</button>
+          <button id="ov-m-moe">② MoE（替换 Dense FFN）</button>
+          <button id="ov-m-vlm">③ VLM（图片变 Visual Tokens）</button>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:12px;justify-content:space-between">
+        <div class="row">
+          <button id="ov-play" class="primary">⏸ Pause</button>
+          <button id="ov-prev" class="ghost">◀ Prev</button>
+          <button id="ov-next" class="ghost">Next ▶</button>
+        </div>
+        <span style="font-size:13px;color:var(--ink2)">点击任意节点或下方步骤胶囊可定点暂停</span>
+      </div>
+
+      <div class="anim-svg-wrap">
+        <svg id="ov-svg" class="anim-svg" viewBox="0 0 980 285"></svg>
+      </div>
+
+      <div id="ov-narr" class="anim-narration">
+        <div style="flex:1;min-width:280px">
+          <span id="ov-pill" class="stage-pill">STEP</span>
+          <strong id="ov-title"></strong>
+          <div id="ov-desc" style="font-size:14px;color:var(--ink2);margin-top:4px"></div>
+        </div>
+        <div class="row">
+          <span id="ov-shape" class="shape-tag"></span>
+          <a id="ov-jump" href="#s1" style="font-size:13px;font-weight:600;color:var(--accent);text-decoration:none;white-space:nowrap">深入实验 ↓</a>
+        </div>
+      </div>
+      <div id="ov-dots" class="step-dots"></div>
+    </div>
+  </header>
+
+  <!-- ==================== SECTION 1: RoPE ==================== -->
+  <section id="s1">
+    <div class="eyebrow">DEEP DIVE 01 · RoPE (ROTARY POSITION EMBEDDING)</div>
+    <h2>RoPE 旋转位置编码：为什么用“转角度”取代 <code>pos_emb</code> 查表？</h2>
+    <p class="sub">我们在 M0 用的是 <code>x = tok_emb + pos_emb</code>（固定查表，超出 128 位直接报错，且模型难感知“相对距离”）。<strong>RoPE</strong> 不往 <code>x</code> 里加位置，而是进入 Attention 后把 <code>Q</code> 和 <code>K</code> 两两分组当 2D 平面向量<strong>按位置旋转角度</strong>！</p>
+    <div class="takeaway"><b>核心数学奇迹（点下面「整体平移 +5」按钮亲眼见证！）：</b><br>
+      把位置 <code>m</code> 的 Query 逆时针转 <code>m·θ</code>，位置 <code>n</code> 的 Key 逆时针转 <code>n·θ</code>。两个向量做 Dot Product（<code>q_m · k_n</code>）时，<strong>结果只取决于它们的夹角 <code>(m - n)·θ</code></strong>！<br>
+      也就是说：无论一句话出现在第 3 位还是第 50,003 位，只要两词相对距离 <code>m - n</code> 相同，它们的 Attention 打分就 <strong>100% 精确相等</strong>——这就是现代 128K / 1M 长上下文的基石！</div>
+
+    <div class="card">
+      <div class="between">
+        <div class="row">
+          <button id="s1-shift" class="primary">✨ 整体向右平移 +5 位（m+5, n+5）看 Dot Product 变不变！</button>
+          <button id="s1-reset" class="ghost">↺ 重置 (m=2, n=5)</button>
+        </div>
+        <div class="row">
+          <strong style="font-size:13px">选频率通道（像时钟的秒针 vs 时针）：</strong>
+          <button class="active" data-freq="0.45">高频 Pair（秒针 · 盯近邻）</button>
+          <button data-freq="0.08">低频 Pair（时针 · 盯长距离）</button>
+        </div>
+      </div>
+
+      <div class="split" style="margin-top:16px;align-items:center">
+        <div class="chart-wrap">
+          <svg id="s1-clock" viewBox="0 0 420 310"></svg>
+        </div>
+        <div>
+          <div style="display:flex;flex-direction:column;gap:12px">
+            <label style="font-size:13.5px;display:flex;justify-content:space-between;align-items:center">
+              <span>Query 位置 <code>m</code>（橙色指针）：<strong id="s1-mv" style="color:var(--accent)">2</strong></span>
+              <input id="s1-m" type="range" min="0" max="30" step="1" value="2" style="width:190px">
+            </label>
+            <label style="font-size:13.5px;display:flex;justify-content:space-between;align-items:center">
+              <span>Key 位置 <code>n</code>（蓝色指针）：<strong id="s1-nv" style="color:var(--blue)">5</strong></span>
+              <input id="s1-n" type="range" min="0" max="30" step="1" value="5" style="width:190px">
+            </label>
+          </div>
+
+          <div class="kpi-grid" style="grid-template-columns:1fr 1fr;margin-top:14px">
+            <div class="kpi"><span>相对距离 Δ = n - m</span><b id="s1-delta" style="color:var(--purple)">+3</b><small>唯一决定夹角</small></div>
+            <div class="kpi"><span>RoPE Dot Product q·k</span><b id="s1-dot" style="color:var(--green)">—</b><small>平移 m,n 完全不变!</small></div>
+          </div>
+
+          <div id="s1-note" class="banner ok" style="margin-top:12px"></div>
+          <p style="font-size:13px;color:var(--ink2);margin-top:10px">
+            <b>长上下文扩展（YaRN / RoPE Scaling）怎么做？</b> 训好 8K 模型想扩到 128K，不用从头重训——只要把低频指针的转速 <code>θ_i</code> 调慢（拉大 <code>rope_theta</code> 基频，如从 10,000 改到 500,000+），再做少量 Mid-training 就能顺滑看懂 128K！
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 2: MoE ==================== -->
+  <section id="s2">
+    <div class="eyebrow">DEEP DIVE 02 · MoE (MIXTURE OF EXPERTS)</div>
+    <h2>MoE 混合专家：为什么 DeepSeek-V3 总参数 671B，推理成本却像 37B 小模型？</h2>
+    <p class="sub">在传统 Dense Transformer 里，每个 Token 都要过一遍全部巨型 FFN 权重。<strong>MoE</strong> 把 1 个巨型 FFN 拆成 <code>N</code> 个独立小 FFN（<strong>Experts</strong>）+ 一个极轻量的 <strong>Router（门控路由器）</strong>——每个 Token 进门先打分，<strong>只唤醒 Top-K 个最对口的专家干活，其余全部休眠！</strong></p>
+    <div class="takeaway"><b>破除第一大误解：</b><br>
+      • MoE <b>暴省 FLOPs（训练算力 &amp; 推理速度）</b>——只算 Active Params（如 37B / 671B = 5.5%）！<br>
+      • MoE <b>绝对不省 VRAM（显存容量）</b>——因为你不知道下一个 Token 会挑中哪位专家，<strong>全部 671B 权重都必须常驻 GPU HBM 显存里随时待命！</strong></div>
+
+    <div class="card">
+      <div class="tabs-bar">
+        <div class="row">
+          <button id="s2-t-route" class="active">① 互动 Router &amp; Expert Collapse 演示</button>
+          <button id="s2-t-spec">② 真实大模型 Dense vs MoE 账本对比</button>
+        </div>
+      </div>
+
+      <!-- TAB 1: Live Router -->
+      <div id="s2-p-route">
+        <div class="between">
+          <div class="row">
+            <strong style="font-size:13.5px">送入 1 个 Token：</strong>
+            <button class="active" data-tok="0"><code>def</code> (Python代码)</button>
+            <button data-tok="1"><code>∫dx</code> (数学符号)</button>
+            <button data-tok="2"><code>猫</code> (中文名词)</button>
+            <button data-tok="3"><code>Hello</code> (英文问候)</button>
+            <button data-tok="4"><code>的</code> (高频虚词)</button>
+          </div>
+          <div class="row">
+            <label class="toggle"><input id="s2-aux" type="checkbox" checked><span>Load Balancing Loss（防坍塌）</span></label>
+            <label class="toggle"><input id="s2-shared" type="checkbox" checked><span>DeepSeek 风格 Shared Expert</span></label>
+          </div>
+        </div>
+
+        <div id="s2-exps" class="exp-grid"></div>
+        <div id="s2-route-note" class="banner ok" style="margin-top:14px"></div>
+      </div>
+
+      <!-- TAB 2: Real Models Comparison -->
+      <div id="s2-p-spec" style="display:none">
+        <div class="row" style="margin-bottom:14px">
+          <strong style="font-size:13.5px">选择真实模型架构对比：</strong>
+          <button class="ghost" data-moe="llama70">Llama-3 70B (Dense)</button>
+          <button class="ghost" data-moe="mixtral">Mixtral 8×7B (MoE)</button>
+          <button class="active" data-moe="dsv3">DeepSeek-V3 (671B / 37B MoE)</button>
+          <button class="ghost" data-moe="qwen235">Qwen3-235B-A22B (MoE)</button>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi"><span>Total Params（脑容量）</span><b id="s2-ktot" style="color:var(--blue)">—</b><small>全部必须装进显存！</small></div>
+          <div class="kpi"><span>Active Params / Token</span><b id="s2-kact" style="color:var(--green)">—</b><small id="s2-kpct">—</small></div>
+          <div class="kpi"><span>BF16 权重显存需求</span><b id="s2-kvram" style="color:var(--accent)">—</b><small>MoE 不省显存!</small></div>
+          <div class="kpi"><span>单 Token 推理算力</span><b id="s2-kflop" style="color:var(--purple)">—</b><small>约 2 × Active Params</small></div>
+        </div>
+        <div id="s2-spec-note" class="banner ok" style="margin-top:14px"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 3: VLM MULTIMODAL ==================== -->
+  <section id="s3">
+    <div class="eyebrow">DEEP DIVE 03 · VISION-LANGUAGE MODELS (VLM)</div>
+    <h2>多模态 VLM：一张图片到底是怎么“塞进”只会读文字的 LLM 里的？</h2>
+    <p class="sub">核心秘密简单到令人拍案叫绝：<strong>LLM 根本不需要改造内部 Transformer！</strong>它本来就只认 <code>(B, T, d_model)</code> 的向量序列——只要找个翻译官把图片切成一串<strong>维度完全相同的 Visual Tokens</strong>，和 Text Tokens 直接拼在一起送进去就行！</p>
+    <div class="takeaway"><b>拆穿 VLM 的三件套流水线（LLaVA / Qwen-VL / GPT-4o 通用范式）：</b><br>
+      1. <b>Patchification + Vision Encoder (ViT / SigLIP)</b>：把图片切成 <code>14×14</code> 像素小块（Patches），像读句子一样跑一遍 Vision Transformer，每个小块吐出一个视觉特征向量（如 <code>1024</code> 维）。<br>
+      2. <b>MLP Projector（跨模态翻译官）</b>：一个极轻量的 2 层 Linear，把 <code>1024</code> 维视觉特征投影成和文字完全一样的 <code>d_model</code>（如 <code>4096</code> 维）——变成 <strong>Visual Tokens</strong>！<br>
+      3. <b>Unified LLM Transformer</b>：把 Visual Tokens 直接 <code>torch.cat</code> 拼在用户文本 Token 前面，剩下的 Self-Attention、KV Cache、Next-Token Prediction <b>一行都不用改！</b></div>
+
+    <div class="card">
+      <div class="between">
+        <div class="row">
+          <strong style="font-size:13.5px">选一张输入图片：</strong>
+          <button class="active" data-img="cat">🐱 客厅里的橘猫</button>
+          <button data-img="chart">📈 股价折线图</button>
+          <button data-img="code">💻 报错截图</button>
+        </div>
+        <div class="row">
+          <strong style="font-size:13px">网格粒度：</strong>
+          <button class="active" data-res="4">4×4 (演示清晰)</button>
+          <button data-res="6">6×6 (高清细节 · Token 翻倍!)</button>
+        </div>
+      </div>
+
+      <div class="split" style="margin-top:16px;align-items:center">
+        <div>
+          <div style="font-size:13px;color:var(--ink2);margin-bottom:6px">点击左图任意一个小方块（Patch），看它如何变成右边序列里的 Visual Token：</div>
+          <div class="vlm-grid-wrap">
+            <div id="s3-grid" class="patch-grid"></div>
+          </div>
+        </div>
+        <div>
+          <h3 id="s3-patch-title">选中 Patch #0 → Visual Token V₀</h3>
+          <div id="s3-patch-pipe" style="background:var(--soft);border-radius:12px;padding:12px 14px;font:12.5px/1.7 var(--mono)"></div>
+
+          <div class="kpi-grid" style="grid-template-columns:1fr 1fr;margin-top:12px">
+            <div class="kpi"><span>演示网格 Visual Tokens</span><b id="s3-kv" style="color:var(--blue)">16</b><small>真实 336px/14px = 576 tok!</small></div>
+            <div class="kpi"><span>AnyRes 高清多图开销</span><b id="s3-khr" style="color:var(--accent)">~1,200 tok</b><small>为什么发图很烧 Context &amp; 费用</small></div>
+          </div>
+
+          <div class="banner ok" style="margin-top:12px">
+            <b>两阶段经典训练法（不伤语言大脑）：</b><br>
+            <b>Stage 1（对齐眼睛与大脑）：</b>冻结 ViT 和 LLM，只训练极小的 <b>MLP Projector</b>（对齐图片特征与文本语义空间）；<br>
+            <b>Stage 2（联合多模态 SFT）：</b>解冻 LLM（+ ViT），喂入图文问答、OCR、图表推理、GUI 截图定位数据！
+          </div>
+        </div>
+      </div>
+
+      <div style="font:700 12.5px var(--mono);color:var(--ink2);margin-top:16px">最终送进 LLM Transformer 的统一输入序列（蓝色 = Visual Tokens，绿色 = Text Tokens，维度全为 4096！）：</div>
+      <div id="s3-seq" class="seq-strip"></div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 4: QUIZ ==================== -->
+  <section id="s4">
+    <div class="eyebrow">CHECKPOINT · 4 题硬核自测</div>
+    <h2>检验一下：RoPE、MoE、VLM 的核心机制都吃透了吗？</h2>
+    <div class="card" id="s4-quiz"></div>
+  </section>
+</main>
+
+<script>
+// ==================== HERO FULL-PIPELINE OVERVIEW ANIMATION ====================
+(function(){
+  const svg = document.getElementById('ov-svg');
+  const narrEl = document.getElementById('ov-narr');
+  const pillEl = document.getElementById('ov-pill');
+  const titleEl = document.getElementById('ov-title');
+  const descEl = document.getElementById('ov-desc');
+  const shapeEl = document.getElementById('ov-shape');
+  const jumpEl = document.getElementById('ov-jump');
+  const dotsEl = document.getElementById('ov-dots');
+  const playBtn = document.getElementById('ov-play');
+  const mRope = document.getElementById('ov-m-rope');
+  const mMoe = document.getElementById('ov-m-moe');
+  const mVlm = document.getElementById('ov-m-vlm');
+
+  let mode = 'rope';
+  let frame = 0;
+  let playing = true;
+  let timer = null;
+
+  const data = {
+    rope: {
+      nodes: [
+        {id:'n1', x:16,  w:162, tag:'ATTN INPUT', t:'Q, K Vectors',   s:'No pos_emb on x!'},
+        {id:'n2', x:212, w:178, tag:'2D PAIRS',   t:'Split (d/2) Pairs', s:'High & Low freqs'},
+        {id:'n3', x:424, w:188, tag:'ROTATE',     t:'Rotate m·θ / n·θ', s:'Clock-like spin'},
+        {id:'n4', x:646, w:160, tag:'DOT PRODUCT',t:'q_m · k_n',      s:'Depends on (m-n)!'},
+        {id:'n5', x:840, w:124, tag:'EXTRAPOLATE',t:'128K / 1M',      s:'YaRN Scaling'}
+      ],
+      frames: [
+        {label:'1. Q, K', node:'n1', pill:'ROPE', cls:'', title:'RoPE 不加在输入 Embedding 上，而是在每层 Attention 里直接作用在 Q 和 K 上', desc:'Value (V) 不需要旋转！只旋转 Q 和 K，让位置关系只影响“谁该关注谁”。', shape:'Q, K: (B, H, T, head_dim)', jump:'#s1', pkt:[97,132]},
+        {label:'2. 2D Pairs', node:'n2', pill:'FREQUENCIES', cls:'', title:'把 head_dim 拆成两两一对的 2D 平面向量（不同对转速不同）', desc:'前几对转得飞快（像秒针，精准分辨相邻 1~5 个字）；后几对转得极慢（像时针，捕捉几千字跨度的远距关系）。', shape:'θ_i = 10000^(-2i/d)', jump:'#s1', pkt:[301,132]},
+        {label:'3. Rotate', node:'n3', pill:'ROTATION', cls:'mode-warn', title:'按 Token 所在绝对位置 m、n 旋转对应角度 m·θ 和 n·θ', desc:'旋转是正交变换，完全不改变向量长度（模长守恒），数值极其稳定！', shape:'R(mθ)·q, R(nθ)·k', jump:'#s1', pkt:[518,132]},
+        {label:'4. Relative!', node:'n4', pill:'RELATIVE POS', cls:'mode-ok', title:'奇迹：点积 (R(mθ)q)·(R(nθ)k) = q^T · R((n-m)θ) · k！', desc:'绝对位置 m 和 n 在点积里自动相消，只剩相对距离 (n - m)！', shape:'f(m, n) = g(n - m)', jump:'#s1', pkt:[726,132]},
+        {label:'5. Long Ctx', node:'n5', pill:'YARN', cls:'mode-ok', title:'拉慢旋转频率即可平滑外推到 128K / 1M 长上下文', desc:'现代几乎 100% 开源大模型（Llama / Qwen / DeepSeek / Gemma）全系标配 RoPE。', shape:'8K → 128K → 1M', jump:'#s1', pkt:[902,132]}
+      ]
+    },
+    moe: {
+      nodes: [
+        {id:'n1', x:16,  w:152, tag:'HIDDEN',     t:'Token x',        s:'After Attention'},
+        {id:'n2', x:202, w:176, tag:'GATE',       t:'Router Linear',  s:'Softmax → Top-K'},
+        {id:'n3', x:412, w:212, tag:'SPARSE FFN', t:'Top-2 + Shared', s:'Only 5% Active!'},
+        {id:'n4', x:658, w:156, tag:'COMBINE',    t:'Weighted Sum',   s:'Σ g_i · E_i(x)'},
+        {id:'n5', x:848, w:116, tag:'SCALE',      t:'671B / 37B',     s:'18× Less FLOPs'}
+      ],
+      frames: [
+        {label:'1. Token x', node:'n1', pill:'MOE', cls:'', title:'MoE 直接替换掉 Transformer Block 里最吃参数的 Dense SwiGLU FFN', desc:'Self-Attention 层通常照常共享，只有 FFN 层被拆成几十到几百个并排的 Expert。', shape:'x: (B, T, d_model)', jump:'#s2', pkt:[92,132]},
+        {label:'2. Router', node:'n2', pill:'GATING', cls:'mode-warn', title:'极轻量 Router（1 层 Linear）给每个 Expert 打分，只选 Top-K（如 K=2）', desc:'路由器本身算力几乎为 0，却决定了每个 Token 该找哪位领域专家干活。', shape:'scores = Softmax(x @ W_g)', jump:'#s2', pkt:[290,132]},
+        {label:'3. Sparse Active', node:'n3', pill:'SPARSE COMPUTE', cls:'mode-ok', title:'只唤醒被选中的 Top-K Experts + 常驻 Shared Expert，其余全部休眠！', desc:'DeepSeek-V3 有 256 个路由专家，每个 Token 只激活 8 个 + 1 个共享专家 → 算力暴省！', shape:'37B Active / 671B Total', jump:'#s2', pkt:[518,132]},
+        {label:'4. Weighted Sum', node:'n4', pill:'MERGE', cls:'', title:'把几位专家的输出按 Router 概率加权求和，走 Residual 传往下一层', desc:'训练时额外加 Load Balancing 机制防止所有 Token 都挤爆同一个专家（Expert Collapse）。', shape:'y = Σ g_i · FFN_i(x)', jump:'#s2', pkt:[736,132]},
+        {label:'5. Tradeoff', node:'n5', pill:'KEY FACT', cls:'mode-ok', title:'记住铁律：MoE 省的是 FLOPs（算力/速度），不省 VRAM（显存）！', desc:'全部 671B 权重都要常驻显存，多机部署靠 Expert Parallelism (EP) 的 All-to-All 通信。', shape:'Big Brain, Small Compute', jump:'#s2', pkt:[906,132]}
+      ]
+    },
+    vlm: {
+      nodes: [
+        {id:'n1', x:16,  w:146, tag:'RAW IMAGE',  t:'RGB Image',      s:'H × W × 3'},
+        {id:'n2', x:194, w:168, tag:'PATCHIFY',   t:'14×14 Patches',  s:'e.g. 576 patches'},
+        {id:'n3', x:394, w:176, tag:'EYES',       t:'Vision Encoder', s:'ViT / SigLIP'},
+        {id:'n4', x:602, w:172, tag:'BRIDGE',     t:'MLP Projector',  s:'1024 → d_model'},
+        {id:'n5', x:806, w:158, tag:'UNIFIED LLM',t:'Cat + Text LLM', s:'Same Transformer!'}
+      ],
+      frames: [
+        {label:'1. RGB Image', node:'n1', pill:'MULTIMODAL', cls:'', title:'输入一张原始 RGB 图片像素张量（如 336×336×3）', desc:'文本 LLM 看不懂像素矩阵，需要先把图片转成与文字同维度的 Token 向量序列。', shape:'Image (3, 336, 336)', jump:'#s3', pkt:[89,132]},
+        {label:'2. Patchify', node:'n2', pill:'PATCHES', cls:'', title:'像切九宫格一样把图片切成 N 个 14×14 像素小块（Patches）', desc:'本质上只是一层 stride=14, kernel=14 的 Conv2d！336/14 = 24 → 24×24 = 576 个视觉块。', shape:'(576, 1024) Patch Embs', jump:'#s3', pkt:[278,132]},
+        {label:'3. Vision ViT', node:'n3', pill:'SIGLIP / CLIP', cls:'mode-warn', title:'预训练好的 Vision Encoder（ViT / SigLIP）提取高级视觉语义', desc:'经过多轮图像 Self-Attention，每个小块向量已经理解了“这是猫耳朵”“这是折线拐点”。', shape:'Visual Feats (576, 1024)', jump:'#s3', pkt:[482,132]},
+        {label:'4. Projector', node:'n4', pill:'ALIGNMENT', cls:'mode-ok', title:'MLP Projector（跨模态桥梁）把视觉特征对齐到 LLM 的 d_model 维度！', desc:'最惊人的地方：把眼睛接上语言大脑的核心桥梁，往往只是一个 2 层全连接 MLP！', shape:'(576, 1024) → (576, 4096)', jump:'#s3', pkt:[688,132]},
+        {label:'5. Unified LLM', node:'n5', pill:'SAME BRAIN', cls:'mode-ok', title:'Visual Tokens 直接 torch.cat 拼在 Text Tokens 前面，送进标准 LLM！', desc:'LLM 内部的 Self-Attention 让文字 Token 直接回头看图片 Patch，无缝回答图片内容！', shape:'Cat([Vis(576), Txt(20)])', jump:'#s3', pkt:[885,132]}
+      ]
+    }
+  };
+
+  function render(){
+    const cur = data[mode];
+    const f = cur.frames[frame];
+    mRope.className = mode==='rope' ? 'active' : '';
+    mMoe.className = mode==='moe' ? 'active' : '';
+    mVlm.className = mode==='vlm' ? 'active' : '';
+    playBtn.textContent = playing ? '⏸ Pause' : '▶ Play';
+
+    narrEl.className = 'anim-narration ' + f.cls;
+    pillEl.className = 'stage-pill ' + (f.cls==='mode-warn'?'warn':f.cls==='mode-ok'?'ok':'');
+    pillEl.textContent = f.pill;
+    titleEl.textContent = f.title;
+    descEl.textContent = f.desc;
+    shapeEl.textContent = f.shape;
+    jumpEl.setAttribute('href', f.jump);
+
+    dotsEl.innerHTML = cur.frames.map((it, i) => `<button class="step-dot ${i===frame?'cur':''}" data-f="${i}">${it.label}</button>`).join('');
+    dotsEl.querySelectorAll('.step-dot').forEach(b => { b.onclick = () => { frame=+b.dataset.f; playing=false; syncTimer(); render(); }; });
+
+    const pktColor = f.cls==='mode-warn' ? '#df5d38' : f.cls==='mode-ok' ? '#1f8a5b' : '#2574d8';
+    let wires = '', boxes = '';
+    cur.nodes.forEach((nd, i) => {
+      const active = f.node === nd.id;
+      const stroke = active ? pktColor : '#d8cec0';
+      const fill = active ? (f.cls==='mode-warn'?'#fff0ea':f.cls==='mode-ok'?'#e7f7ef':'#eaf3ff') : '#fff';
+      const sw = active ? 2.8 : 1.4;
+      if (i > 0) {
+        const prev = cur.nodes[i-1];
+        wires += `<line x1="${prev.x+prev.w}" y1="132" x2="${nd.x-4}" y2="132" stroke="#b9aea0" stroke-width="2" marker-end="url(#arr-g)"/>`;
+      }
+      boxes += `
+        <g data-cf="${i}" style="cursor:pointer">
+          <rect x="${nd.x}" y="78" width="${nd.w}" height="108" rx="13" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+          <text x="${nd.x+nd.w/2}" y="102" text-anchor="middle" font-size="10.5" font-weight="700" fill="${active?pktColor:'#8d8277'}" font-family="monospace">${nd.tag}</text>
+          <text x="${nd.x+nd.w/2}" y="131" text-anchor="middle" font-size="13.5" font-weight="700" fill="#26211d">${nd.t}</text>
+          <text x="${nd.x+nd.w/2}" y="156" text-anchor="middle" font-size="10.5" fill="#6b6158" font-family="monospace">${nd.s}</text>
+        </g>
+      `;
+    });
+
+    svg.innerHTML = `
+      <defs>
+        <marker id="arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 Z" fill="#9c9186"/></marker>
+      </defs>
+      ${wires}${boxes}
+      <text x="490" y="246" text-anchor="middle" font-size="12" fill="#8d8277" font-family="monospace">
+        ${mode==='rope' ? 'RoPE 解决“长上下文相对位置”' : mode==='moe' ? 'MoE 解决“超大脑容量 × 极低单 Token 算力”' : 'VLM 解决“让纯文本 Transformer 无缝看懂图像与视频”'}
+      </text>
+      <circle class="pulse-ring" cx="${f.pkt[0]}" cy="${f.pkt[1]}" r="8" fill="none" stroke="${pktColor}" stroke-width="2.5"/>
+      <circle cx="${f.pkt[0]}" cy="${f.pkt[1]}" r="6.5" fill="${pktColor}" stroke="#fff" stroke-width="2"/>
+    `;
+    svg.querySelectorAll('[data-cf]').forEach(el => { el.onclick = () => { frame=+el.dataset.cf; playing=false; syncTimer(); render(); }; });
+  }
+
+  function advance(d){ const n = data[mode].frames.length; frame = (frame + d + n) % n; render(); }
+  function syncTimer(){ if(timer){clearInterval(timer);timer=null;} if(playing) timer = setInterval(() => advance(1), 2300); }
+  playBtn.onclick = () => { playing = !playing; syncTimer(); render(); };
+  document.getElementById('ov-prev').onclick = () => { playing = false; syncTimer(); advance(-1); };
+  document.getElementById('ov-next').onclick = () => { playing = false; syncTimer(); advance(1); };
+  mRope.onclick = () => { mode='rope'; frame=0; render(); };
+  mMoe.onclick = () => { mode='moe'; frame=0; render(); };
+  mVlm.onclick = () => { mode='vlm'; frame=0; render(); };
+  render(); syncTimer();
+})();
+
+// ==================== SECTION 1: RoPE 2D CLOCK ====================
+(function(){
+  const mEl = document.getElementById('s1-m');
+  const nEl = document.getElementById('s1-n');
+  const svg = document.getElementById('s1-clock');
+  let theta = 0.45; // radians per position step
+
+  // Base unrotated unit vectors q0=(1,0), k0=(cos 0.35, sin 0.35)
+  const qBaseAng = 0.15;
+  const kBaseAng = 0.55;
+
+  function render(){
+    const m = +mEl.value, n = +nEl.value;
+    document.getElementById('s1-mv').textContent = m;
+    document.getElementById('s1-nv').textContent = n;
+
+    const angQ = qBaseAng + m * theta;
+    const angK = kBaseAng + n * theta;
+    const qx = Math.cos(angQ), qy = Math.sin(angQ);
+    const kx = Math.cos(angK), ky = Math.sin(angK);
+    const dot = qx * kx + qy * ky;
+    const delta = n - m;
+
+    document.getElementById('s1-delta').textContent = (delta>=0?'+':'') + delta;
+    document.getElementById('s1-dot').textContent = (dot>=0?'+':'') + dot.toFixed(4);
+
+    const cx = 210, cy = 158, R = 112;
+    const px = x => cx + x * R;
+    const py = y => cy - y * R; // math y-up -> SVG y-down
+
+    // Arc between Q and K
+    const a1 = angQ, a2 = angK;
+    const diff = a2 - a1;
+    const rArc = 42;
+    const sx = cx + Math.cos(a1) * rArc, sy = cy - Math.sin(a1) * rArc;
+    const ex = cx + Math.cos(a2) * rArc, ey = cy - Math.sin(a2) * rArc;
+    const sweep = diff >= 0 ? 0 : 1;
+    const large = Math.abs(diff % (2*Math.PI)) > Math.PI ? 1 : 0;
+
+    svg.innerHTML = `
+      <defs>
+        <marker id="aq" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 Z" fill="#df5d38"/></marker>
+        <marker id="ak" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 Z" fill="#2574d8"/></marker>
+      </defs>
+      <circle cx="${cx}" cy="${cy}" r="${R}" fill="#faf6ef" stroke="#dfd5c7" stroke-width="1.8"/>
+      <line x1="${cx-R-14}" y1="${cy}" x2="${cx+R+14}" y2="${cy}" stroke="#e6ddd0"/>
+      <line x1="${cx}" y1="${cy-R-14}" x2="${cx}" y2="${cy+R+14}" stroke="#e6ddd0"/>
+
+      <!-- Angle sector indicator -->
+      <path d="M ${cx} ${cy} L ${sx.toFixed(1)} ${sy.toFixed(1)} A ${rArc} ${rArc} 0 ${large} ${sweep} ${ex.toFixed(1)} ${ey.toFixed(1)} Z" fill="#6c4bc4" opacity=".14"/>
+
+      <!-- Q vector (orange) -->
+      <line x1="${cx}" y1="${cy}" x2="${px(qx).toFixed(1)}" y2="${py(qy).toFixed(1)}" stroke="#df5d38" stroke-width="3.5" marker-end="url(#aq)"/>
+      <text x="${(cx + qx*(R+22)).toFixed(1)}" y="${(cy - qy*(R+22) + 4).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="700" fill="#df5d38" font-family="monospace">q(m=${m})</text>
+
+      <!-- K vector (blue) -->
+      <line x1="${cx}" y1="${cy}" x2="${px(kx).toFixed(1)}" y2="${py(ky).toFixed(1)}" stroke="#2574d8" stroke-width="3.5" marker-end="url(#ak)"/>
+      <text x="${(cx + kx*(R+22)).toFixed(1)}" y="${(cy - ky*(R+22) + 4).toFixed(1)}" text-anchor="middle" font-size="12" font-weight="700" fill="#2574d8" font-family="monospace">k(n=${n})</text>
+
+      <circle cx="${cx}" cy="${cy}" r="4.5" fill="#26211d"/>
+      <text x="210" y="298" text-anchor="middle" font-size="11.5" fill="#6b6158" font-family="monospace">
+        相对夹角 = θ₀ + (${delta}) × ${theta} rad（整体平移 m,n 夹角锁死不变！）
+      </text>
+    `;
+
+    document.getElementById('s1-note').innerHTML =
+      `<b>当前位置 m=${m}, n=${n}（相对距离 Δ=${delta}）：</b>点积 <code>q·k = ${dot.toFixed(4)}</code>。现在猛点上面橙色按钮 <b>「✨ 整体向右平移 +5 位」</b>——两根指针一起同步顺着圆盘转，但 <b>q·k 小数点后 4 位纹丝不动！</b>`;
+  }
+
+  mEl.oninput = render;
+  nEl.oninput = render;
+  document.getElementById('s1-shift').onclick = () => {
+    let m = +mEl.value + 5, n = +nEl.value + 5;
+    if (m > 30 || n > 30) { m = 2; n = 5; }
+    mEl.value = m; nEl.value = n;
+    render();
+  };
+  document.getElementById('s1-reset').onclick = () => { mEl.value = 2; nEl.value = 5; render(); };
+  document.querySelectorAll('[data-freq]').forEach(b => {
+    b.onclick = () => {
+      document.querySelectorAll('[data-freq]').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      theta = +b.dataset.freq;
+      render();
+    };
+  });
+  render();
+})();
+
+// ==================== SECTION 2: MoE ====================
+(function(){
+  const tRoute = document.getElementById('s2-t-route');
+  const tSpec = document.getElementById('s2-t-spec');
+  const pRoute = document.getElementById('s2-p-route');
+  const pSpec = document.getElementById('s2-p-spec');
+  tRoute.onclick = () => { tRoute.className='active'; tSpec.className=''; pRoute.style.display='block'; pSpec.style.display='none'; };
+  tSpec.onclick = () => { tSpec.className='active'; tRoute.className=''; pSpec.style.display='block'; pRoute.style.display='none'; };
+
+  const experts = [
+    {id:'E0', role:'Python/代码语法'},
+    {id:'E1', role:'数学与公式推导'},
+    {id:'E2', role:'英文通用语义'},
+    {id:'E3', role:'中文叙事与名词'},
+    {id:'E4', role:'逻辑与因果连接'},
+    {id:'E5', role:'格式/JSON/括号'},
+    {id:'E6', role:'世界常识与实体'},
+    {id:'E7', role:'高频虚词/语法'}
+  ];
+  // Balanced router probabilities for each token
+  const tokScores = [
+    {t:'def',   p:[0.56, 0.04, 0.08, 0.02, 0.05, 0.21, 0.02, 0.02]},
+    {t:'∫dx',   p:[0.06, 0.64, 0.03, 0.02, 0.19, 0.03, 0.02, 0.01]},
+    {t:'猫',    p:[0.02, 0.02, 0.04, 0.58, 0.04, 0.02, 0.25, 0.03]},
+    {t:'Hello', p:[0.05, 0.02, 0.61, 0.03, 0.04, 0.04, 0.04, 0.17]},
+    {t:'的',    p:[0.02, 0.02, 0.03, 0.26, 0.06, 0.03, 0.04, 0.54]}
+  ];
+  let curTok = 0;
+  const auxEl = document.getElementById('s2-aux');
+  const shEl = document.getElementById('s2-shared');
+
+  function renderRoute(){
+    const balanced = auxEl.checked;
+    const shared = shEl.checked;
+    const probs = balanced
+      ? tokScores[curTok].p
+      : [0.02, 0.01, 0.89, 0.02, 0.02, 0.02, 0.01, 0.01]; // Expert Collapse onto E2!
+
+    // Pick Top-2 indices
+    const sorted = probs.map((v,i)=>[v,i]).sort((a,b)=>b[0]-a[0]);
+    const top2 = new Set([sorted[0][1], sorted[1][1]]);
+
+    let html = experts.map((e, i) => {
+      const pct = Math.round(probs[i] * 100);
+      const isTop = top2.has(i);
+      const isCollapse = !balanced && i === 2;
+      const cls = isCollapse ? 'overload' : isTop ? 'active-exp' : 'sleep-exp';
+      const barCol = isCollapse ? 'var(--red)' : isTop ? 'var(--accent)' : '#bbb';
+      return `
+        <div class="exp-card ${cls}">
+          <div style="font:700 13px var(--mono)">${e.id} · ${pct}%</div>
+          <div style="font-size:12px;color:var(--ink2);margin-top:2px">${e.role}</div>
+          <div class="exp-bar"><i style="width:${pct}%;background:${barCol}"></i></div>
+          <div style="font:700 10.5px var(--mono);margin-top:6px;color:${isCollapse?'var(--red)':isTop?'var(--accent)':'var(--ink3)'}">
+            ${isCollapse ? '🔥 过载拥堵!' : isTop ? '⚡ TOP-2 激活' : '💤 休眠 (0 FLOPs)'}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    if (shared) {
+      html += `
+        <div class="exp-card shared-exp" style="grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;text-align:left;padding:10px 16px">
+          <div><b>🌟 Shared Expert（DeepSeek-V3 精髓）</b><span style="font-size:13px;color:var(--ink2);margin-left:8px">所有 Token 100% 常驻激活，专门吸收通用语言常识，避免 8 个路由专家重复学“的/the/标点”！</span></div>
+          <span style="font:700 12px var(--mono);color:var(--green)">ALWAYS ON</span>
+        </div>
+      `;
+    }
+    document.getElementById('s2-exps').innerHTML = html;
+
+    const note = document.getElementById('s2-route-note');
+    if (!balanced) {
+      note.className = 'banner bad';
+      note.innerHTML = '<b>💥 Expert Collapse（专家坍塌事故）！</b>关掉 Load Balancing 后，Router 形成马太效应：所有 Token 无论中英代码全都涌向 <code>E2</code>，把 GPU 2 堵死，另外 7 个专家完全闲置退化，MoE 退化成了浪费 8 倍显存的 Dense 小模型！';
+    } else {
+      const eA = experts[sorted[0][1]], eB = experts[sorted[1][1]];
+      note.className = 'banner ok';
+      note.innerHTML = `<b>✅ 稀疏激活（Top-2 / 8）：</b>Token <code>${tokScores[curTok].t}</code> 仅唤醒 <b>${eA.id}（${eA.role}）</b> + <b>${eB.id}（${eB.role}）</b>，其余 6 个专家 <b>0 FLOPs 休眠</b>——这就是大脑容量 8 倍大、算力开销却只有 1/4 的秘密！`;
+    }
+  }
+
+  document.querySelectorAll('[data-tok]').forEach(b => {
+    b.onclick = () => {
+      document.querySelectorAll('[data-tok]').forEach(x=>x.classList.remove('active'));
+      b.classList.add('active'); curTok = +b.dataset.tok; renderRoute();
+    };
+  });
+  auxEl.onchange = renderRoute;
+  shEl.onchange = renderRoute;
+  renderRoute();
+
+  // Tab 2: Real model specs
+  const specs = {
+    llama70: {tot:70,  act:70,  note:'<b>Dense 架构基准：</b>每吐 1 个 Token 必须把全部 70B 参数从头到尾算一遍（140 GFLOPs/tok），推理速度慢、训练成本高。'},
+    mixtral: {tot:47,  act:13,  note:'<b>Mixtral 8×7B（经典 MoE 破圈之作）：</b>8 个专家每次选 Top-2，拥有 47B 总知识容量，推理速度却等同于 13B 小模型！'},
+    dsv3:    {tot:671, act:37,  note:'<b>DeepSeek-V3（细粒度 MoE + Shared Expert + MLA）：</b>256 个小专家每次只激活 8 个（+1 共享）！总参数是 Llama-3 70B 的近 10 倍，但单 Token 算力竟然只有 Llama-3 70B 的一半（74 vs 140 GFLOPs），不过 FP8/BF16 仍需多卡装下全部 671B 权重！'},
+    qwen235: {tot:235, act:22,  note:'<b>Qwen3-235B-A22B：</b>128 个专家每次激活 8 个，仅 22B 激活参数即可打出旗舰级推理与编程表现，性价比极高。'}
+  };
+  function showSpec(k){
+    const s = specs[k];
+    document.getElementById('s2-ktot').textContent = s.tot + ' B';
+    document.getElementById('s2-kact').textContent = s.act + ' B';
+    document.getElementById('s2-kpct').textContent = `仅激活 ${(s.act/s.tot*100).toFixed(1)}% 参数`;
+    document.getElementById('s2-kvram').textContent = (s.tot * 2) + ' GB';
+    document.getElementById('s2-kflop').textContent = (s.act * 2) + ' GFLOPs';
+    document.getElementById('s2-spec-note').innerHTML = s.note;
+  }
+  document.querySelectorAll('[data-moe]').forEach(b => {
+    b.onclick = () => {
+      document.querySelectorAll('[data-moe]').forEach(x=>x.classList.remove('active'));
+      b.classList.add('active'); showSpec(b.dataset.moe);
+    };
+  });
+  showSpec('dsv3');
+})();
+
+// ==================== SECTION 3: VLM MULTIMODAL ====================
+(function(){
+  const scenes = {
+    cat: {
+      prompt:'这只猫坐在哪里？',
+      palette: (r,c,N) => {
+        const rn = r/N, cn = c/N;
+        if (rn > 0.25 && rn < 0.78 && cn > 0.25 && cn < 0.75) return {bg:'#e08642', tag:'橘猫毛发/脸部'};
+        if (rn >= 0.75) return {bg:'#8c6d53', tag:'棕色木地板/沙发'};
+        return {bg:'#89a9c9', tag:'浅蓝客厅背景墙'};
+      }
+    },
+    chart: {
+      prompt:'第 3 季度营收是上升还是下降？',
+      palette: (r,c,N) => {
+        const rn = r/N, cn = c/N;
+        const lineY = 0.8 - cn * 0.65;
+        if (Math.abs(rn - lineY) < 0.17) return {bg:'#1f8a5b', tag:'绿色上升折线'};
+        if (cn < 0.18 || rn > 0.82) return {bg:'#5b6470', tag:'坐标轴刻度数字'};
+        return {bg:'#dce4ee', tag:'图表白色网格背景'};
+      }
+    },
+    code: {
+      prompt:'终端里的 Traceback 报什么错？',
+      palette: (r,c,N) => {
+        const rn = r/N, cn = c/N;
+        if (rn > 0.62 && cn > 0.15 && cn < 0.85) return {bg:'#c93737', tag:'红色 RuntimeError 报错行'};
+        if (cn > 0.12 && cn < 0.78 && rn > 0.2 && rn < 0.6) return {bg:'#3d6fa8', tag:'蓝色代码堆栈路径'};
+        return {bg:'#2d323b', tag:'暗色终端背景'};
+      }
+    }
+  };
+
+  let curImg = 'cat', N = 4, selIdx = 5;
+  const gridEl = document.getElementById('s3-grid');
+  const seqEl = document.getElementById('s3-seq');
+
+  function render(){
+    const sc = scenes[curImg];
+    const total = N * N;
+    if (selIdx >= total) selIdx = Math.floor(total / 2);
+
+    gridEl.style.gridTemplateColumns = `repeat(${N}, 1fr)`;
+    let cells = '';
+    let selInfo = null;
+    for (let i = 0; i < total; i++){
+      const r = Math.floor(i / N), c = i % N;
+      const p = sc.palette(r, c, N);
+      if (i === selIdx) selInfo = {r, c, ...p};
+      cells += `<div class="pcell ${i===selIdx?'sel':''}" style="background:${p.bg}" data-pi="${i}">V${i}</div>`;
+    }
+    gridEl.innerHTML = cells;
+    gridEl.querySelectorAll('.pcell').forEach(el => {
+      el.onclick = () => { selIdx = +el.dataset.pi; render(); };
+    });
+
+    document.getElementById('s3-patch-title').textContent = `选中 Patch (${selInfo.r}, ${selInfo.c}) → Visual Token V${selIdx}`;
+    document.getElementById('s3-patch-pipe').innerHTML = `
+      <div>1. 原始像素块: <code>14×14×3 = 588 RGB ints</code>（语义：<b>${selInfo.tag}</b>）</div>
+      <div>2. Vision Encoder (ViT): <code>→ 1024-dim Visual Feature</code></div>
+      <div>3. MLP Projector: <code>Linear(1024→4096) → Visual Token V${selIdx} (4096-dim!)</code></div>
+      <div style="color:var(--green)">4. 直接拼接进 LLM 输入层：与中文「这」的 Embedding <b>完全同维 (4096)</b>！</div>
+    `;
+
+    document.getElementById('s3-kv').textContent = total;
+    document.getElementById('s3-khr').textContent = N === 4 ? '~576 tok' : '~1,440 tok';
+
+    const shown = Math.min(total, 12);
+    let visChips = '';
+    for (let i = 0; i < shown; i++){
+      visChips += `<span class="st st-vis ${i===selIdx?'hi':''}">V${i}</span>`;
+    }
+    if (total > shown) {
+      visChips += `<span class="st st-vis ${selIdx>=shown?'hi':''}">...共 ${total} 个 Visual Tokens (V${selIdx})</span>`;
+    }
+    seqEl.innerHTML = `
+      <span class="st st-sp">&lt;|im_start|&gt;user</span>
+      <span class="st st-sp">&lt;img&gt;</span>
+      ${visChips}
+      <span class="st st-sp">&lt;/img&gt;</span>
+      ${Array.from(sc.prompt).slice(0, 8).map(ch => `<span class="st st-txt">${ch}</span>`).join('')}
+      <span class="st st-sp">&lt;|im_end|&gt;</span>
+      <span class="st st-sp">&lt;|im_start|&gt;assistant</span>
+    `;
+  }
+
+  document.querySelectorAll('[data-img]').forEach(b => {
+    b.onclick = () => {
+      document.querySelectorAll('[data-img]').forEach(x=>x.classList.remove('active'));
+      b.classList.add('active'); curImg = b.dataset.img; render();
+    };
+  });
+  document.querySelectorAll('[data-res]').forEach(b => {
+    b.onclick = () => {
+      document.querySelectorAll('[data-res]').forEach(x=>x.classList.remove('active'));
+      b.classList.add('active'); N = +b.dataset.res; render();
+    };
+  });
+  render();
+})();
+
+// ==================== SECTION 4: QUIZ ====================
+(function(){
+  const qs = [
+    {
+      q: '1. RoPE（Rotary Position Embedding）为什么天生比固定查表 pos_emb 更擅长长上下文？',
+      opts: [
+        '因为 RoPE 把 Q 和 K 按位置旋转角度，点积 q_m · k_n 只依赖它们的相对距离 (n - m)，平移位置打分精确不变，还能靠调慢频率 (YaRN) 平滑外推到 128K+',
+        '因为 RoPE 删除了所有 Key 向量',
+        '因为 RoPE 不需要做矩阵乘法'
+      ],
+      ans: 0,
+      fb: '完全精准！正交旋转既保模长稳定，又把相对位置优雅地融进了点积几何里。'
+    },
+    {
+      q: '2. 关于 MoE（Mixture of Experts，如 DeepSeek-V3 671B/37B），下面哪句话是完全正确的？',
+      opts: [
+        'MoE 只需要把激活的 37B 权重放进显存，所以 80GB 单卡就能跑 DeepSeek-V3',
+        'MoE 省的是每个 Token 的计算量（FLOPs），但全部 671B 专家权重仍须常驻显存，因此 MoE 省算力但不省显存',
+        'MoE 不需要 Router，每次随机选专家'
+      ],
+      ans: 1,
+      fb: '牢记这条黄金铁律：MoE 用显存容量换取超大知识容量 + 极低单 Token 算力！'
+    },
+    {
+      q: '3. 在现代 Vision-Language Model（如 LLaVA / Qwen-VL）中，图片最终是如何进入文本 LLM 主干的？',
+      opts: [
+        '把 JPEG 二进制字节直接喂给 BPE 分词器',
+        '图片切 Patch → Vision Encoder (ViT/SigLIP) 抽特征 → MLP Projector 投影成与文本同维度的 Visual Tokens → 直接与 Text Tokens 拼接送进同一个 LLM Transformer',
+        '用 OCR 把图片全转成文字再输入'
+      ],
+      ans: 1,
+      fb: '透彻！正因为 Visual Tokens 与 Text Tokens 维度完全一致，LLM 原生 Self-Attention 可以直接跨模态交互。'
+    },
+    {
+      q: '4. 为什么向多模态大模型发一张高分辨率截图，往往会瞬间消耗上千个 Input Tokens？',
+      opts: [
+        '因为每个 14×14 像素小块（Patch）都会变成 1 个 Visual Token，高清图（或多 Tile AnyRes 切图）会切出数百到上千个 Visual Tokens 占满 Context Window',
+        '因为系统会自动给图片加 1000 字英文描述',
+        '因为图片强制关闭 KV Cache'
+      ],
+      ans: 0,
+      fb: '满分！这也是现代 VLM（如 Qwen2.5-VL）用 Token Merging / Pixel Shuffle 把相邻 2×2 个视觉块压成 1 个 Token 降本提速的原因！'
+    }
+  ];
+
+  const box = document.getElementById('s4-quiz');
+  box.innerHTML = qs.map((item, qi) => `
+    <div class="quiz-item" data-qi="${qi}">
+      <div style="font-weight:700;font-size:15.5px">${item.q}</div>
+      <div class="quiz-opts">
+        ${item.opts.map((o, oi) => `<button class="q-opt" data-oi="${oi}">${o}</button>`).join('')}
+      </div>
+      <div class="q-fb">${item.fb}</div>
+    </div>
+  `).join('');
+
+  box.querySelectorAll('.quiz-item').forEach(el => {
+    const qi = +el.dataset.qi;
+    const fb = el.querySelector('.q-fb');
+    el.querySelectorAll('.q-opt').forEach(btn => {
+      btn.onclick = () => {
+        const oi = +btn.dataset.oi;
+        el.querySelectorAll('.q-opt').forEach((b, idx) => {
+          b.classList.remove('correct','wrong');
+          if (idx === qs[qi].ans) b.classList.add('correct');
+          else if (idx === oi) b.classList.add('wrong');
+        });
+        fb.classList.add('show');
+      };
+    });
+  });
+})();
+</script>
+</body>
+</html>

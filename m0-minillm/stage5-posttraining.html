@@ -1,0 +1,937 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 5 站 · Post-training：SFT、Chat Template、Tool Calling 与 DPO/RLHF 对齐</title>
+<style>
+:root{
+  --bg:#faf6ef;
+  --card:#ffffff;
+  --soft:#f5efe5;
+  --ink:#26211d;
+  --ink2:#6b6158;
+  --ink3:#9c9186;
+  --line:#e6ddd0;
+  --accent:#df5d38;
+  --accent-soft:#fff0ea;
+  --blue:#2574d8;
+  --blue-soft:#eaf3ff;
+  --green:#1f8a5b;
+  --green-soft:#e7f7ef;
+  --amber:#b87614;
+  --amber-soft:#fdf5e3;
+  --purple:#6c4bc4;
+  --purple-soft:#f1ecfe;
+  --red:#c93737;
+  --red-soft:#fdecec;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --serif:"Songti SC","Noto Serif SC",Georgia,serif;
+  --sans:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15.5px/1.75 var(--sans);-webkit-font-smoothing:antialiased}
+main{max-width:1080px;margin:0 auto;padding:48px 24px 130px}
+h1,h2,h3{font-family:var(--serif);letter-spacing:.01em;margin:0}
+h1{font-size:38px;line-height:1.22;margin-top:8px}
+h2{font-size:26px;line-height:1.3;margin-top:6px}
+h3{font-size:16.5px;line-height:1.4;margin-bottom:8px;font-family:var(--sans);font-weight:700}
+p{margin:8px 0}
+code{font-family:var(--mono);font-size:12.8px;background:#f2ebe0;padding:2px 6px;border-radius:5px;color:#5a3222}
+.eyebrow{font:700 12px/1 var(--mono);color:var(--accent);letter-spacing:.14em;text-transform:uppercase}
+.lead{font-size:17.5px;color:var(--ink2);margin:12px 0 0;max-width:850px}
+.sub{color:var(--ink2);margin:6px 0 0;font-size:14.8px}
+
+.nav-pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.nav-pills a{font-size:13.5px;color:var(--ink);text-decoration:none;background:#fff;border:1px solid var(--line);padding:6px 13px;border-radius:999px;transition:all .15s}
+.nav-pills a:hover{border-color:var(--accent);color:var(--accent)}
+
+section{margin-top:78px;scroll-margin-top:24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px 24px;margin-top:16px;box-shadow:0 2px 10px rgba(38,33,29,.025)}
+.takeaway{border-left:3.5px solid var(--accent);background:var(--accent-soft);padding:13px 16px;border-radius:0 12px 12px 0;margin-top:14px;font-size:14.5px}
+.takeaway b{color:var(--accent)}
+
+.row{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+.between{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+.split{display:grid;grid-template-columns:1.15fr 1fr;gap:20px;align-items:start}
+.split-eq{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+
+button{font:600 13.5px/1 var(--sans);padding:9px 14px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;transition:all .15s}
+button:hover{border-color:var(--ink)}
+button.active{background:var(--ink);border-color:var(--ink);color:#fff}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover{background:#c94d2b;border-color:#c94d2b}
+button.ghost{background:var(--soft);border-color:transparent}
+button.ghost:hover{border-color:var(--line)}
+input[type=range]{accent-color:var(--accent);cursor:pointer}
+label.toggle{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;cursor:pointer;user-select:none;background:var(--soft);padding:6px 12px;border-radius:999px}
+
+/* Hero Full-Pipeline Animation */
+.anim-svg-wrap{background:#fffdf9;border:1px solid var(--line);border-radius:14px;padding:12px 10px 8px;margin-top:14px;overflow-x:auto}
+.anim-svg{width:100%;min-width:780px;height:auto;display:block}
+.anim-narration{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;padding:14px 16px;border-radius:12px;background:var(--soft);border-left:4px solid var(--blue)}
+.anim-narration.mode-warn{border-left-color:var(--accent);background:var(--accent-soft)}
+.anim-narration.mode-ok{border-left-color:var(--green);background:var(--green-soft)}
+.stage-pill{display:inline-block;font:700 11px/1 var(--mono);padding:4px 8px;border-radius:999px;background:var(--blue);color:#fff;margin-right:8px}
+.stage-pill.warn{background:var(--accent)}
+.stage-pill.ok{background:var(--green)}
+.shape-tag{font:600 12px/1.3 var(--mono);color:var(--ink2);background:rgba(255,255,255,.9);border:1px solid var(--line);padding:5px 10px;border-radius:8px;white-space:nowrap}
+.step-dots{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.step-dot{font:600 11.5px/1 var(--mono);padding:5px 9px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink2);cursor:pointer}
+.step-dot.cur{background:var(--ink);border-color:var(--ink);color:#fff}
+.pulse-ring{animation:ringPulse 1.1s ease-out infinite}
+@keyframes ringPulse{0%{opacity:.9;r:6}100%{opacity:0;r:16}}
+
+/* Shared */
+.kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:14px}
+.kpi{background:var(--soft);border-radius:12px;padding:12px 14px}
+.kpi span{display:block;font-size:12px;color:var(--ink2)}
+.kpi b{display:block;font:700 22px/1.25 var(--mono);margin-top:3px}
+.kpi small{display:block;font-size:11.5px;color:var(--ink2);margin-top:3px;line-height:1.35}
+.banner{padding:12px 15px;border-radius:12px;background:var(--soft);font-size:14px;border-left:4px solid var(--blue);margin-top:12px}
+.banner.ok{background:var(--green-soft);border-left-color:var(--green)}
+.banner.warn{background:var(--accent-soft);border-left-color:var(--accent)}
+.banner.bad{background:var(--red-soft);border-left-color:var(--red)}
+.tabs-bar{display:flex;gap:8px;border-bottom:1.5px solid var(--line);padding-bottom:12px;margin-bottom:16px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+
+/* Section 1: Base vs SFT */
+.panel{border:1.5px solid var(--line);border-radius:14px;padding:16px 18px;background:#fffdf9}
+.panel.bad{border-color:#ebb0b0;background:#fff9f9}
+.panel.ok{border-color:#9cd7bb;background:#f7fcf9}
+.chat-out{font:14px/1.65 var(--mono);background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-top:10px;white-space:pre-wrap}
+
+/* Section 2: Loss Masking Tokens */
+.mask-stream{display:flex;flex-wrap:wrap;gap:6px;padding:14px;background:#fffdf9;border:1px solid var(--line);border-radius:12px;margin-top:12px;font:13.5px/1.4 var(--mono)}
+.mtok{padding:6px 8px;border-radius:8px;cursor:pointer;border:1.5px solid transparent;transition:all .15s;display:inline-flex;flex-direction:column;align-items:center;gap:2px}
+.mtok:hover{transform:translateY(-2px)}
+.mtok.sel{border-color:var(--ink)!important;box-shadow:0 3px 10px rgba(0,0,0,.1)}
+.mtok.masked{background:#ece6dc;color:#7a7066}
+.mtok.active-loss{background:var(--green-soft);color:#145c3c;border-color:#9cd7bb;font-weight:700}
+.mtok.danger-loss{background:var(--red-soft);color:var(--red);border-color:#ebb0b0;font-weight:700}
+.mtok.eos-tok{background:#2d2824;color:#ffd27d;border-color:#2d2824;font-weight:700}
+.mtok small{font-size:10px;opacity:.85}
+
+/* Section 3: Tool Calling Relay */
+.relay-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:14px}
+.actor-box{border:2px solid var(--line);border-radius:14px;padding:15px 16px;background:#fffdf9;transition:all .25s}
+.actor-box.speaking{border-color:var(--accent);background:var(--accent-soft);box-shadow:0 6px 18px rgba(223,93,56,.12)}
+.actor-box.running{border-color:var(--blue);background:var(--blue-soft);box-shadow:0 6px 18px rgba(37,116,216,.12)}
+.actor-box.sleeping{opacity:.55}
+.ctx-window{margin-top:14px;background:#26211d;color:#f5efe5;border-radius:12px;padding:14px 16px;font:13px/1.7 var(--mono);white-space:pre-wrap;min-height:110px}
+.hl-sys{color:#b9aea0}
+.hl-usr{color:#93c5fd}
+.hl-tc{color:#fdba74;font-weight:700}
+.hl-tr{color:#86efac;font-weight:700}
+.hl-ans{color:#ffffff;font-weight:700}
+
+/* Section 4: RLHF vs DPO */
+.model-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}
+.mcard{border-radius:12px;padding:12px;color:#fff;font:600 12.5px/1.4 var(--mono);text-align:center}
+.mcard b{display:block;font-size:14px;margin-bottom:4px;font-family:var(--sans)}
+.chart-wrap{background:#fffdf9;border:1px solid var(--line);border-radius:14px;padding:14px}
+.chart-wrap svg{width:100%;height:auto;display:block}
+
+/* Section 5: LoRA */
+.lora-viz{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;padding:18px;background:#fffdf9;border:1px solid var(--line);border-radius:14px;margin-top:14px}
+.mat-box{border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;font:700 12px/1.3 var(--mono);text-align:center;transition:all .25s}
+
+/* Section 6: Quiz */
+.quiz-item{border-top:1px solid var(--line);padding-top:16px;margin-top:16px}
+.quiz-item:first-child{border-top:none;padding-top:0;margin-top:0}
+.quiz-opts{display:grid;gap:8px;margin-top:10px}
+.q-opt{text-align:left;border-radius:12px;padding:11px 14px;font-weight:500;line-height:1.5}
+.q-opt.correct{background:var(--green-soft);border-color:var(--green);color:#145c3c}
+.q-opt.wrong{background:var(--red-soft);border-color:var(--red);color:#8f2222}
+.q-fb{margin-top:10px;font-size:14px;padding:10px 14px;border-radius:10px;background:var(--soft);display:none}
+.q-fb.show{display:block}
+
+@media (max-width:860px){
+  .split,.split-eq,.relay-grid,.model-grid{grid-template-columns:1fr}
+  .kpi-grid{grid-template-columns:repeat(2,1fr)}
+  h1{font-size:29px}
+}
+
+/* Unified 7-Stage Top Navigation */
+.site-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;margin-bottom:26px;background:#fff;border:1px solid var(--line);border-radius:14px;font-size:13px}
+.site-bar a{text-decoration:none;color:var(--ink2);padding:5px 10px;border-radius:999px;transition:all .15s;font-weight:600}
+.site-bar a:hover{background:var(--soft);color:var(--ink)}
+.site-bar a.home-link{color:var(--accent);background:var(--accent-soft)}
+.site-bar a.home-link:hover{background:var(--accent);color:#fff}
+.site-bar a.cur-stage{background:var(--ink);color:#fff}
+.site-bar .stage-links{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+</style>
+</head>
+<body>
+<main>
+  <nav class="site-bar" aria-label="全站导航">
+    <a class="home-link" href="../index.html">← 0→1→10 主页</a>
+    <div class="stage-links"><a href="stage1-blackbox.html" class="">1 · 黑盒</a><a href="stage2-bpe.html" class="">2 · BPE</a><a href="stage3-systems.html" class="">3 · 算力</a><a href="stage4-data-scaling.html" class="">4 · 数据</a><a href="stage5-posttraining.html" class="cur-stage">5 · 对齐</a><a href="stage6-reasoning.html" class="">6 · 推理</a><a href="stage7-modern-arch.html" class="">7 · 前沿</a></div>
+    <div class="stage-links"><a href="stage4-data-scaling.html">← 上一站</a><a href="stage6-reasoning.html">下一站 →</a></div>
+  </nav>
+  <header>
+    <div class="eyebrow">LLM 0 → 1 → 10 · 第 5 站 · POST-TRAINING &amp; TOOL CALLING</div>
+    <h1>从「续写机器」进化为「听懂人话、会调工具的 AI 助手」</h1>
+    <p class="lead">Pre-training 训出来的 <strong>Base Model</strong> 只是一个狂热的文本续写机。这一站把 <strong>SFT</strong>、<strong>Chat Template &amp; Loss Masking</strong>、<strong>Tool Calling Harness</strong>、<strong>RLHF vs DPO</strong> 以及 <strong>LoRA</strong> 的每一个工程细节摊开。</p>
+
+    <nav class="nav-pills">
+      <a href="#overview">全貌联动动画</a>
+      <a href="#s1">① Base vs SFT 对比</a>
+      <a href="#s2">② Chat Template &amp; Loss Masking</a>
+      <a href="#s3">③ Tool Calling 慢动作接力</a>
+      <a href="#s4">④ RLHF (PPO) vs DPO</a>
+      <a href="#s5">⑤ LoRA 极简微调</a>
+      <a href="#s6">⑥ 硬核自测</a>
+    </nav>
+
+    <!-- ==================== FULL-PIPELINE OVERVIEW ANIMATION ==================== -->
+    <div class="card" id="overview" style="margin-top:24px">
+      <div class="between">
+        <div>
+          <div class="eyebrow">FULL PIPELINE · 全貌联动动画</div>
+          <h3 style="margin:4px 0 0;font-size:18px">看清 Post-training 进化链，以及 Tool Calling 的 Model ↔ Harness 接力闭环</h3>
+        </div>
+        <div class="row">
+          <button id="ov-m-post" class="active">视角 A · Base → SFT → DPO → Assistant</button>
+          <button id="ov-m-tool">视角 B · Tool Calling 实时运行闭环</button>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:12px;justify-content:space-between">
+        <div class="row">
+          <button id="ov-play" class="primary">⏸ Pause</button>
+          <button id="ov-prev" class="ghost">◀ Prev</button>
+          <button id="ov-next" class="ghost">Next ▶</button>
+        </div>
+        <span style="font-size:13px;color:var(--ink2)">点击任意节点或步骤胶囊定点查看</span>
+      </div>
+
+      <div class="anim-svg-wrap">
+        <svg id="ov-svg" class="anim-svg" viewBox="0 0 980 305"></svg>
+      </div>
+
+      <div id="ov-narr" class="anim-narration">
+        <div style="flex:1;min-width:280px">
+          <span id="ov-pill" class="stage-pill">STEP</span>
+          <strong id="ov-title"></strong>
+          <div id="ov-desc" style="font-size:14px;color:var(--ink2);margin-top:4px"></div>
+        </div>
+        <div class="row">
+          <span id="ov-shape" class="shape-tag"></span>
+          <a id="ov-jump" href="#s1" style="font-size:13px;font-weight:600;color:var(--accent);text-decoration:none;white-space:nowrap">深入实验 ↓</a>
+        </div>
+      </div>
+      <div id="ov-dots" class="step-dots"></div>
+    </div>
+  </header>
+
+  <!-- ==================== SECTION 1: BASE MODEL VS SFT MODEL ==================== -->
+  <section id="s1">
+    <div class="eyebrow">DEEP DIVE 01 · BASE MODEL VS SFT MODEL</div>
+    <h2>同一大脑，天壤之别：为什么 Base Model 问东答西？</h2>
+    <p class="sub">切换下面 4 个日常 Prompt，对比纯 Pre-training 的 <strong>Base Model</strong> 与经过几万条对话微调的 <strong>SFT Model</strong>。</p>
+    <div class="takeaway"><b>Superficial Alignment Hypothesis（核心洞见）：</b>Base Model 在 Pre-training 期间已经把 <b>99% 的世界知识和编程能力</b>装进权重里了——它不是“不懂”，而是它以为你在写一篇包含这个问题的网页！<b>SFT 用不到 1% 的算力</b>，把它的输出概率分布锁定在“认真回答 + 适时刹车”的助手模式上。</div>
+
+    <div class="card">
+      <div class="row">
+        <strong style="font-size:13.5px">测试 Prompt：</strong>
+        <button class="active" data-bs="0">1+1 等于几？</button>
+        <button data-bs="1">写一首关于小猫的四行诗</button>
+        <button data-bs="2">用 Python 写二分查找</button>
+        <button data-bs="3">算一下 64 × 19</button>
+      </div>
+
+      <div class="split-eq" style="margin-top:16px">
+        <div class="panel bad">
+          <h3 style="color:var(--red);margin:0">❌ Base Model（纯 Next-Token 续写机）</h3>
+          <p style="font-size:13px;color:var(--ink2);margin:4px 0 0">满脑子都是互联网网页分布，顺着你的问题继续编试卷/论坛帖子！</p>
+          <div id="s1-base" class="chat-out"></div>
+        </div>
+        <div class="panel ok">
+          <h3 style="color:var(--green);margin:0">✅ SFT + Tool Model（对齐后的 AI 助手）</h3>
+          <p style="font-size:13px;color:var(--ink2);margin:4px 0 0">看到 <code>&lt;|im_start|&gt;assistant</code> 后直接给出答案，并在 <code>&lt;|im_end|&gt;</code> 精准停住。</p>
+          <div id="s1-sft" class="chat-out"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 2: CHAT TEMPLATE & LOSS MASKING ==================== -->
+  <section id="s2">
+    <div class="eyebrow">DEEP DIVE 02 · CHAT TEMPLATE &amp; ASSISTANT-ONLY LOSS MASKING</div>
+    <h2>SFT 最关键的工程细节：哪些 Token 算 Loss，哪些必须 Mask 成 <code>-100</code>？</h2>
+    <p class="sub">模型其实永远只吃一维长字符串——多轮对话是用 <strong>Special Tokens</strong> 拼出来的。在算 <code>Cross-Entropy Loss</code> 时，必须把非助手发言全部屏蔽（PyTorch <code>ignore_index = -100</code>）！</p>
+    <div class="takeaway"><b>两大经典 SFT 踩坑点（亲自开关下面按钮体验！）：</b><br>
+      1. <b>如果不 Mask User &amp; Tool Response</b>：模型会浪费梯度去背用户的口语/错别字，甚至学会自己“伪造假的工具返回结果”！<br>
+      2. <b>如果手滑把 <code>&lt;|im_end|&gt;</code> 也 Mask 掉了</b>：模型永远学不会什么时候闭嘴，上线后会疯狂自言自语直到撞破 <code>max_tokens</code>！</div>
+
+    <div class="card">
+      <div class="between">
+        <div class="row">
+          <label class="toggle"><input id="s2-mask-on" type="checkbox" checked><span>Assistant-only <code>Loss Masking</code>（正确）</span></label>
+          <label class="toggle"><input id="s2-mask-eos-bug" type="checkbox"><span>模拟 Bug：把 <code>&lt;|im_end|&gt;</code> 错设成 -100</span></label>
+        </div>
+        <span style="font:600 12.5px var(--mono);color:var(--ink2)">点击任意 Token 查看它的 Training Target</span>
+      </div>
+
+      <div id="s2-stream" class="mask-stream"></div>
+      <div id="s2-inspect" class="banner" style="margin-top:12px"></div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 3: TOOL CALLING SLOW-MOTION RELAY ==================== -->
+  <section id="s3">
+    <div class="eyebrow">DEEP DIVE 03 · TOOL CALLING (MODEL ↔ HARNESS RELAY)</div>
+    <h2>慢动作拆穿 Tool Calling：模型从来不执行代码，全是外部 <code>while</code> 循环在接力！</h2>
+    <p class="sub">很多人的错觉是“AI 自己连上了网络/运行了计算器”。下面 6 步慢动作把 <strong>LLM（纯神经网络）</strong> 和 <strong>External Harness（宿主程序）</strong> 彻底拆开看！</p>
+    <div class="takeaway"><b>彻底破除神秘感：</b>LLM 全程只做一件事——预测下一个 Token。它只是通过 SFT 学会了在需要工具时吐出约定格式的文本 <code>&lt;|tool_call|&gt;...&lt;|/tool_call|&gt;</code>；真正的执行、联网、读文件全由外面的 <strong>Agent Harness</strong> 拦截 <strong>Stop Sequence</strong> 后完成，再把结果塞回 Context！</div>
+
+    <div class="card">
+      <div class="between">
+        <div class="row">
+          <button id="s3-next" class="primary">▶ 下一步接力 (Step <span id="s3-st">0/6</span>)</button>
+          <button id="s3-auto">▶▶ 自动完整演示</button>
+          <button id="s3-reset" class="ghost">↺ 重置</button>
+        </div>
+        <div class="row">
+          <button class="active" data-tc="0">案例 A · 计算器 64×19（同本地 Mac 实验）</button>
+          <button data-tc="1">案例 B · 查东京天气 API</button>
+        </div>
+      </div>
+
+      <div class="relay-grid">
+        <div id="s3-llm" class="actor-box">
+          <div class="between">
+            <h3 style="margin:0">🧠 LLM（纯 Next-Token Predictor）</h3>
+            <span id="s3-llm-st" style="font:700 11.5px var(--mono)">READY</span>
+          </div>
+          <p id="s3-llm-msg" style="font-size:13.5px;margin:8px 0 0;color:var(--ink2)"></p>
+        </div>
+        <div id="s3-harn" class="actor-box">
+          <div class="between">
+            <h3 style="margin:0">⚙️ External Harness（宿主 while 循环）</h3>
+            <span id="s3-harn-st" style="font:700 11.5px var(--mono)">READY</span>
+          </div>
+          <p id="s3-harn-msg" style="font-size:13.5px;margin:8px 0 0;color:var(--ink2)"></p>
+        </div>
+      </div>
+
+      <div style="font:700 12.5px var(--mono);color:var(--ink2);margin-top:14px">实时 Context Window（模型真正看到的完整一维文本流）：</div>
+      <div id="s3-ctx" class="ctx-window"></div>
+      <div id="s3-banner" class="banner"></div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 4: RLHF (PPO) VS DPO ==================== -->
+  <section id="s4">
+    <div class="eyebrow">DEEP DIVE 04 · PREFERENCE ALIGNMENT (RLHF vs DPO)</div>
+    <h2>SFT 之后为什么还要对齐？RLHF (PPO) vs DPO 原理与 KL 惩罚实验</h2>
+    <p class="sub">SFT 只能教模型“照着标准答案写”，却很难教它区分“两个都通顺的回答，哪一个更安全、更有用、更少废话”。偏好数据形如三元组：<code>(Prompt x, Chosen y_w, Rejected y_l)</code>。</p>
+    <div class="takeaway"><b>一句话分清 RLHF 与 DPO：</b><br>
+      • <b>RLHF (PPO)</b>：先训一个独立的 <b>Reward Model</b> 打分，再用强化学习同时在显存里养 <b>4 个大模型</b>优化策略——极难调、极吃显存。<br>
+      • <b>DPO（Direct Preference Optimization）</b>：用数学推导直接消掉 Reward Model，只需要 <b>2 个模型（Policy + 冻结 Reference）</b>，一行二分类 Loss 直接把 Chosen 概率拉高、Rejected 概率压低！</div>
+
+    <div class="card">
+      <div class="tabs-bar">
+        <div class="row">
+          <button id="s4-t-arch" class="active">① 显存架构对比：4-Model PPO vs 2-Model DPO</button>
+          <button id="s4-t-math">② 互动 DPO Loss &amp; KL Penalty (β) 实验室</button>
+        </div>
+      </div>
+
+      <!-- TAB 1: Architecture -->
+      <div id="s4-p-arch">
+        <div class="split-eq">
+          <div class="panel bad">
+            <h3 style="color:var(--red)">经典 RLHF (PPO) · 显存同时养 4 个模型！</h3>
+            <div class="model-grid" style="grid-template-columns:1fr 1fr">
+              <div class="mcard" style="background:var(--accent)"><b>1. Policy π_θ</b>正在训练更新权重</div>
+              <div class="mcard" style="background:var(--blue)"><b>2. Reference π_ref</b>冻结 SFT 模型算 KL</div>
+              <div class="mcard" style="background:var(--purple)"><b>3. Reward Model</b>单独预训练的打分裁判</div>
+              <div class="mcard" style="background:var(--amber)"><b>4. Critic / Value</b>估计状态价值，同步训练</div>
+            </div>
+            <p style="font-size:13.5px;color:var(--ink2);margin-top:12px">工程痛点：显存爆炸、超参极度敏感、Online Rollout 慢，且容易被 Policy 钻空子触发 <b>Reward Hacking</b>！</p>
+          </div>
+          <div class="panel ok">
+            <h3 style="color:var(--green)">现代 DPO · 只需 2 个模型，像 SFT 一样稳定！</h3>
+            <div class="model-grid" style="grid-template-columns:1fr 1fr">
+              <div class="mcard" style="background:var(--green)"><b>1. Policy π_θ</b>直接按 (Chosen, Rejected) 更新</div>
+              <div class="mcard" style="background:var(--blue)"><b>2. Reference π_ref</b>冻结（可离线预计算 logp!）</div>
+            </div>
+            <div style="font:12.5px/1.6 var(--mono);background:#fff;padding:10px 12px;border-radius:10px;margin-top:12px;border:1px solid var(--line)">
+              L_DPO = -log σ( β · [ log(π(y_w)/π_ref(y_w)) - log(π(y_l)/π_ref(y_l)) ] )
+            </div>
+            <p style="font-size:13.5px;color:var(--ink2);margin-top:10px">无需单独训练 Reward Model，无需 Critic，离线即可极速跑完——至今仍是 SFT 后最常用的轻量偏好对齐手段。</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: Interactive DPO Math & KL Beta -->
+      <div id="s4-p-math" style="display:none">
+        <div class="split-eq">
+          <div style="display:flex;flex-direction:column;gap:12px">
+            <div style="font-size:13.5px;background:var(--soft);padding:10px 12px;border-radius:10px">
+              <b>Prompt：</b>「如何提高睡眠质量？」<br>
+              <span style="color:var(--green)"><b>Chosen (y_w)：</b></span>给出作息、光线、咖啡因 3 条简洁实用建议。<br>
+              <span style="color:var(--red)"><b>Rejected (y_l)：</b></span>空洞套话 + 推荐未经证实的偏方。
+            </div>
+            <label style="font-size:13.5px;display:flex;justify-content:space-between;align-items:center">
+              <span>Chosen 相对拉升 <code>Δ_w = log(π/π_ref)</code>：<strong id="s4-dw-v" style="color:var(--green)">+1.2</strong></span>
+              <input id="s4-dw" type="range" min="-3" max="4" step="0.1" value="1.2" style="width:170px">
+            </label>
+            <label style="font-size:13.5px;display:flex;justify-content:space-between;align-items:center">
+              <span>Rejected 相对压低 <code>Δ_l = log(π/π_ref)</code>：<strong id="s4-dl-v" style="color:var(--red)">-1.0</strong></span>
+              <input id="s4-dl" type="range" min="-4" max="3" step="0.1" value="-1.0" style="width:170px">
+            </label>
+            <label style="font-size:13.5px;display:flex;justify-content:space-between;align-items:center">
+              <span>KL Penalty 强度 <code>β</code>（拴住不跑偏的绳子）：<strong id="s4-b-v" style="color:var(--blue)">0.10</strong></span>
+              <input id="s4-b" type="range" min="0.01" max="1.0" step="0.01" value="0.10" style="width:170px">
+            </label>
+          </div>
+          <div>
+            <div class="kpi-grid" style="grid-template-columns:1fr 1fr;margin-top:0">
+              <div class="kpi"><span>Implicit Reward Margin</span><b id="s4-margin" style="color:var(--blue)">—</b><small>β · (Δ_w - Δ_l)</small></div>
+              <div class="kpi"><span>DPO Loss</span><b id="s4-loss" style="color:var(--accent)">—</b><small>-log σ(margin)</small></div>
+              <div class="kpi"><span>Preference Win Prob</span><b id="s4-winp" style="color:var(--green)">—</b><small>σ(margin)</small></div>
+              <div class="kpi"><span>偏离 Reference 风险</span><b id="s4-klrisk">—</b><small>防止 Reward Hacking</small></div>
+            </div>
+            <div id="s4-dpo-note" class="banner" style="margin-top:12px"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 5: LORA ==================== -->
+  <section id="s5">
+    <div class="eyebrow">DEEP DIVE 05 · PARAMETER-EFFICIENT FINE-TUNING (LoRA)</div>
+    <h2>LoRA：冻结原模型 99% 权重，只挂两张极瘦的旁路矩阵做 SFT！</h2>
+    <p class="sub">还记得第 3 站算的 7B 全量训练要 130 GB 显存吗？做 SFT / DPO 时模型知识已经学完了，根本不需要更新全部参数——<strong>LoRA（Low-Rank Adaptation）</strong>把权重改变量分解成 <code>ΔW = A @ B</code>，消费级单卡立刻就能微调！</p>
+    <div class="takeaway"><b>一个精妙的初始化细节：</b><code>A</code> 用随机高斯初始化，而 <b><code>B</code> 必须全初始化为 0</b>！这样 Step 0 时 <code>ΔW = A @ 0 = 0</code>，保证微调起步瞬间 100% 保留 Base Model 原有能力，绝不破坏初始输出。上线推理时还能直接把 <code>W_0 + A@B</code> 合并回原矩阵，<strong>零额外推理延迟！</strong></div>
+
+    <div class="card">
+      <div class="between">
+        <label style="font-size:14px;display:inline-flex;align-items:center;gap:10px">
+          <span>调节 LoRA Rank <code>r</code>（瓶颈宽度）：<strong id="s5-r-val" style="color:var(--accent)">16</strong></span>
+          <input id="s5-r" type="range" min="4" max="128" step="4" value="16" style="width:190px">
+        </label>
+        <span id="s5-pct" style="font:700 14px var(--mono);color:var(--green)"></span>
+      </div>
+
+      <div class="lora-viz" id="s5-viz"></div>
+
+      <div class="kpi-grid">
+        <div class="kpi"><span>单层原权重 W₀ (冻结)</span><b>16.78 M</b><small>4096 × 4096 · 无 Grad/AdamW</small></div>
+        <div class="kpi"><span>可训练 LoRA (A + B)</span><b id="s5-lora-p" style="color:var(--accent)">—</b><small id="s5-lora-s">—</small></div>
+        <div class="kpi"><span>7B 全量 SFT 显存</span><b style="color:var(--red)">~130 GB</b><small>需 2× H100</small></div>
+        <div class="kpi"><span>7B QLoRA 显存</span><b id="s5-qlora" style="color:var(--green)">~8 GB</b><small>消费级单卡 / Mac 轻松跑!</small></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 6: QUIZ ==================== -->
+  <section id="s6">
+    <div class="eyebrow">CHECKPOINT · 4 题硬核自测</div>
+    <h2>检验一下：Post-training 与 Tool Calling 彻底看穿了吗？</h2>
+    <div class="card" id="s6-quiz"></div>
+  </section>
+</main>
+
+<script>
+// ==================== HERO FULL-PIPELINE OVERVIEW ANIMATION ====================
+(function(){
+  const svg = document.getElementById('ov-svg');
+  const narrEl = document.getElementById('ov-narr');
+  const pillEl = document.getElementById('ov-pill');
+  const titleEl = document.getElementById('ov-title');
+  const descEl = document.getElementById('ov-desc');
+  const shapeEl = document.getElementById('ov-shape');
+  const jumpEl = document.getElementById('ov-jump');
+  const dotsEl = document.getElementById('ov-dots');
+  const playBtn = document.getElementById('ov-play');
+  const mPost = document.getElementById('ov-m-post');
+  const mTool = document.getElementById('ov-m-tool');
+
+  let mode = 'post';
+  let frame = 0;
+  let playing = true;
+  let timer = null;
+
+  const postFrames = [
+    {label:'1. Base Model', node:'n1', pill:'PRE-TRAINED', cls:'',
+     title:'Pre-trained Base Model（拥有 99% 世界知识，但只会无脑续写）',
+     desc:'刚从 15T Tokens 预训练毕业，你问它问题，它会以为在续写问答试卷或博客文章。',
+     shape:'Next-Token Predictor', jump:'#s1', pkt:[86,135]},
+    {label:'2. SFT + Masking', node:'n2', pill:'SFT · FORMAT', cls:'mode-ok',
+     title:'SFT（用 Chat Template + Assistant-only Loss Masking 微调）',
+     desc:'只在 Assistant 回复（含工具调用格式和 <|im_end|>）上算 Loss，用极少数据教会“问答礼仪”和“调用工具语法”。',
+     shape:'10K–1M Dialogues | Mask=-100', jump:'#s2', pkt:[290,135]},
+    {label:'3. DPO / RLHF', node:'n3', pill:'ALIGNMENT', cls:'mode-warn',
+     title:'Preference Alignment（DPO / RLHF 对齐人类偏好）',
+     desc:'用 (Chosen, Rejected) 偏好对拉高有用、诚实、无害回答的概率，并靠 Reference Model 的 KL Penalty 防止跑偏。',
+     shape:'(x, y_w, y_l) + KL β', jump:'#s4', pkt:[505,135]},
+    {label:'4. RLVR (Preview)', node:'n4', pill:'STAGE 6 PREVIEW', cls:'',
+     title:'RLVR / GRPO（下一站！靠可验证对错奖励激发深度思考）',
+     desc:'面对数学/代码难题，先在 <think> 里自我拆解、验算、纠错，只按最终结果对错给奖励。',
+     shape:'<think>...</think> + Verifier', jump:'#s6', pkt:[705,135]},
+    {label:'5. AI Assistant', node:'n5', pill:'PRODUCTION', cls:'mode-ok',
+     title:'现代 AI Assistant / Agent（能聊、会调工具、会深度推理）',
+     desc:'套上外部 Agent Harness 循环后，纯文本预测模型就长出了读写文件、跑终端、查网络的手和脚。',
+     shape:'LLM + Tool Harness', jump:'#s3', pkt:[894,135]}
+  ];
+
+  const toolFrames = [
+    {label:'1. Inject Schema', node:'n1', pill:'HARNESS', cls:'',
+     title:'Harness 把可用工具的 JSON Schema 说明书拼进 System Prompt',
+     desc:'模型并非天生知道有哪些工具——每次请求都是外部程序把工具列表作为纯文本塞进上下文开头。',
+     shape:'System + User Prompt', jump:'#s3', pkt:[86,135]},
+    {label:'2. Emit Tool Call', node:'n2', pill:'LLM GENERATING', cls:'mode-warn',
+     title:'LLM 预测下一个 Token，吐出 <|tool_call|>{"op":"mul","a":64,"b":19}<|/tool_call|>',
+     desc:'模型判断“口算大数乘法不如叫计算器稳”，于是按 SFT 学到的协议吐出调用指令文本。',
+     shape:'Stop Sequence: <|/tool_call|>', jump:'#s3', pkt:[315,135]},
+    {label:'3. Pause & Execute', node:'n3', pill:'HARNESS EXEC', cls:'',
+     title:'外部 while 循环拦截 Stop Sequence → 暂停 LLM → 真正执行 Python/API！',
+     desc:'此时 LLM 完全休眠！宿主程序解析 JSON，真正算出 64 * 19 = 1216。',
+     shape:'Python eval: 64 * 19 = 1216', jump:'#s3', pkt:[565,135]},
+    {label:'4. Inject Result', node:'loop', pill:'APPEND CONTEXT', cls:'mode-ok',
+     title:'Harness 把结果包成 <|tool_response|>1216<|/tool_response|> 拼回 Context 末尾',
+     desc:'对模型来说，工具返回结果和用户新发的一段文字没有任何区别——都是拼进 Context 的普通 Token！',
+     shape:'Context += <tool_response>1216', jump:'#s3', pkt:[490,268]},
+    {label:'5. Resume & Answer', node:'n4', pill:'LLM RESUME', cls:'mode-ok',
+     title:'LLM 苏醒继续预测下一个 Token，通过 Self-Attention 读到 1216，吐出最终答案！',
+     desc:'模型顺理成章输出「答案是 1216<|im_end|>」，Harness 看到 <|im_end|> 结束整轮对话。',
+     shape:'"答案是 1216" + <|im_end|>', jump:'#s3', pkt:[845,135]}
+  ];
+
+  function getFrames(){ return mode === 'post' ? postFrames : toolFrames; }
+
+  function render(){
+    const frames = getFrames();
+    const f = frames[frame];
+    const isPost = mode === 'post';
+    mPost.className = isPost ? 'active' : '';
+    mTool.className = !isPost ? 'active' : '';
+    playBtn.textContent = playing ? '⏸ Pause' : '▶ Play';
+
+    narrEl.className = 'anim-narration ' + f.cls;
+    pillEl.className = 'stage-pill ' + (f.cls==='mode-warn'?'warn':f.cls==='mode-ok'?'ok':'');
+    pillEl.textContent = f.pill;
+    titleEl.textContent = f.title;
+    descEl.textContent = f.desc;
+    shapeEl.textContent = f.shape;
+    jumpEl.setAttribute('href', f.jump);
+
+    dotsEl.innerHTML = frames.map((it, i) => `<button class="step-dot ${i===frame?'cur':''}" data-f="${i}">${it.label}</button>`).join('');
+    dotsEl.querySelectorAll('.step-dot').forEach(b => { b.onclick = () => { frame=+b.dataset.f; playing=false; syncTimer(); render(); }; });
+
+    const pktColor = f.cls==='mode-warn' ? '#df5d38' : f.cls==='mode-ok' ? '#1f8a5b' : '#2574d8';
+    const nodes = isPost ? [
+      {id:'n1', x:16,  w:148, tag:'STAGE 1–4', t:'Base Model',   s:'Only Completes'},
+      {id:'n2', x:198, w:176, tag:'SFT',       t:'Chat + Tools', s:'Loss Mask = -100'},
+      {id:'n3', x:408, w:180, tag:'ALIGN',     t:'DPO / RLHF',   s:'Chosen > Rejected'},
+      {id:'n4', x:622, w:168, tag:'STAGE 6',   t:'RLVR / GRPO',  s:'<think> Reasoning'},
+      {id:'n5', x:824, w:140, tag:'FINAL',     t:'AI Assistant', s:'Ready to Serve'}
+    ] : [
+      {id:'n1', x:16,  w:168, tag:'HARNESS',   t:'Prompt + Schema', s:'Inject Tool Docs'},
+      {id:'n2', x:224, w:206, tag:'LLM',       t:'Emit <tool_call>', s:'Stop on </tool_call>'},
+      {id:'n3', x:470, w:212, tag:'HARNESS',   t:'Execute Tool',     s:'Python / API / Bash'},
+      {id:'n4', x:722, w:242, tag:'LLM RESUME',t:'Read Result → Answer', s:'Stop on <|im_end|>'}
+    ];
+
+    let wires = '', boxes = '';
+    nodes.forEach((nd, i) => {
+      const active = f.node === nd.id;
+      const stroke = active ? pktColor : '#d8cec0';
+      const fill = active ? (f.cls==='mode-warn'?'#fff0ea':f.cls==='mode-ok'?'#e7f7ef':'#eaf3ff') : '#fff';
+      const sw = active ? 2.8 : 1.4;
+      if (i > 0) {
+        const prev = nodes[i-1];
+        wires += `<line x1="${prev.x+prev.w}" y1="135" x2="${nd.x-4}" y2="135" stroke="#b9aea0" stroke-width="2" marker-end="url(#arr-g)"/>`;
+      }
+      const clickIdx = (!isPost && i === 3) ? 4 : i;
+      boxes += `
+        <g data-cf="${clickIdx}" style="cursor:pointer">
+          <rect x="${nd.x}" y="82" width="${nd.w}" height="106" rx="13" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>
+          <text x="${nd.x+nd.w/2}" y="106" text-anchor="middle" font-size="10.5" font-weight="700" fill="${active?pktColor:'#8d8277'}" font-family="monospace">${nd.tag}</text>
+          <text x="${nd.x+nd.w/2}" y="135" text-anchor="middle" font-size="13.5" font-weight="700" fill="#26211d">${nd.t}</text>
+          <text x="${nd.x+nd.w/2}" y="160" text-anchor="middle" font-size="10.5" fill="#6b6158" font-family="monospace">${nd.s}</text>
+        </g>
+      `;
+    });
+
+    const loopOn = (!isPost && f.node === 'loop');
+    const bottom = !isPost ? `
+      <path d="M 576 188 L 576 260 Q 576 268 566 268 L 833 268 Q 843 268 843 260 L 843 194"
+            fill="none" stroke="${loopOn?'#1f8a5b':'#dfd5c7'}" stroke-width="${loopOn?3:1.6}" stroke-dasharray="7 4" marker-end="url(#arr-gr)"/>
+      <rect x="330" y="252" width="380" height="30" rx="15" fill="${loopOn?'#1f8a5b':'#f5efe5'}" stroke="${loopOn?'#1f8a5b':'#e6ddd0'}" data-cf="3" style="cursor:pointer"/>
+      <text x="520" y="271" text-anchor="middle" font-size="11.5" font-weight="700" fill="${loopOn?'#fff':'#5a5047'}" font-family="monospace" data-cf="3" style="cursor:pointer">
+        Append &lt;|tool_response|&gt;1216&lt;|/tool_response|&gt; → Feed Back to LLM
+      </text>
+    ` : `
+      <text x="490" y="258" text-anchor="middle" font-size="12" fill="#8d8277" font-family="monospace">
+        Pre-training 占 98% 算力注入知识 → Post-training 用 ~2% 算力把知识塑造成好用的 AI 助手
+      </text>
+    `;
+
+    svg.innerHTML = `
+      <defs>
+        <marker id="arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 Z" fill="#9c9186"/></marker>
+        <marker id="arr-gr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 Z" fill="#1f8a5b"/></marker>
+      </defs>
+      ${wires}${boxes}${bottom}
+      <circle class="pulse-ring" cx="${f.pkt[0]}" cy="${f.pkt[1]}" r="8" fill="none" stroke="${pktColor}" stroke-width="2.5"/>
+      <circle cx="${f.pkt[0]}" cy="${f.pkt[1]}" r="6.5" fill="${pktColor}" stroke="#fff" stroke-width="2"/>
+    `;
+    svg.querySelectorAll('[data-cf]').forEach(el => { el.onclick = () => { frame=+el.dataset.cf; playing=false; syncTimer(); render(); }; });
+  }
+
+  function advance(d){ const n = getFrames().length; frame = (frame + d + n) % n; render(); }
+  function syncTimer(){ if(timer){clearInterval(timer);timer=null;} if(playing) timer = setInterval(() => advance(1), 2300); }
+  playBtn.onclick = () => { playing = !playing; syncTimer(); render(); };
+  document.getElementById('ov-prev').onclick = () => { playing = false; syncTimer(); advance(-1); };
+  document.getElementById('ov-next').onclick = () => { playing = false; syncTimer(); advance(1); };
+  mPost.onclick = () => { mode = 'post'; frame = 0; render(); };
+  mTool.onclick = () => { mode = 'tool'; frame = 0; render(); };
+  render(); syncTimer();
+})();
+
+// ==================== SECTION 1: BASE VS SFT ====================
+(function(){
+  const cases = [
+    {
+      base: '1+1 等于几？\n2+2 等于几？\n3+3 等于几？\n\n【一年级数学口算题库（含答案）下载点击下方链接】\n第1页 / 共12页 ...（不停继续编题目，根本没打算停）',
+      sft:  '1 + 1 = 2。<|im_end|>'
+    },
+    {
+      base: '写一首关于小猫的四行诗\n作者：匿名  发布时间：2021-05-12  阅读 342\n\n今天天气真不错，大家有没有养过橘猫呀？评论区晒图！\n1楼：我家猫天天拆家哈哈哈哈...',
+      sft:  '绒毛暖阳下，\n轻步跃窗台。\n忽见蝴蝶过，\n眯眼懒歪歪。<|im_end|>'
+    },
+    {
+      base: '用 Python 写二分查找\n用 Java 写二分查找\n用 C++ 写冒泡排序\n面试高频算法题 Top 50 汇总，收藏防走丢！关注公众号回复「算法」领取...',
+      sft:  '```python\ndef binary_search(arr, target):\n    lo, hi = 0, len(arr) - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        if arr[mid] == target: return mid\n        elif arr[mid] < target: lo = mid + 1\n        else: hi = mid - 1\n    return -1\n```<|im_end|>'
+    },
+    {
+      base: '算一下 64 × 19 = 1156（直接靠模糊记忆瞎猜，大概率算错！）\n64 × 20 = 1280，所以大概是一千一百多吧，小学四年级乘法练习题...',
+      sft:  '<|tool_call|>{"op": "mul", "a": 64, "b": 19}<|/tool_call|>\n<|tool_response|>1216<|/tool_response|>\n64 × 19 的结果是 1216。<|im_end|>'
+    }
+  ];
+  function show(i){
+    document.getElementById('s1-base').textContent = cases[i].base;
+    document.getElementById('s1-sft').textContent = cases[i].sft;
+    document.querySelectorAll('[data-bs]').forEach((b, idx) => b.className = idx===i ? 'active' : '');
+  }
+  document.querySelectorAll('[data-bs]').forEach(b => { b.onclick = () => show(+b.dataset.bs); });
+  show(0);
+})();
+
+// ==================== SECTION 2: CHAT TEMPLATE & LOSS MASKING ====================
+(function(){
+  const seq = [
+    {t:'<|im_start|>system', role:'sys', desc:'System 角色标记：设定规则与工具列表，模型不需要学着生成它。'},
+    {t:'你是助手', role:'sys', desc:'System Prompt 正文：只作为 Context 被读取，绝不计算 Loss。'},
+    {t:'<|im_end|>', role:'sys', desc:'System 结束符：不需要助手预测。'},
+    {t:'<|im_start|>user', role:'usr', desc:'User 角色标记：由外部用户输入。'},
+    {t:'算', role:'usr', desc:'User 提问内容：如果算 Loss，模型会学着模仿用户提问！'},
+    {t:'64*19', role:'usr', desc:'User 输入的数字：只当输入看，不算 Loss。'},
+    {t:'<|im_end|>', role:'usr', desc:'User 结束符。'},
+    {t:'<|im_start|>assistant', role:'usr', desc:'触发助手回答的 Prompt 尾巴：由 Harness 拼上去，从它后面的第一个字才开始算 Loss！'},
+    {t:'<|tool_call|>', role:'asst', desc:'✅ 助手必须学会在该用工具时输出这个 Special Token！必须算 Loss！'},
+    {t:'mul(64,19)', role:'asst', desc:'✅ 助手必须学会精准抄写参数！算 Loss！'},
+    {t:'<|/tool_call|>', role:'asst', desc:'✅ 助手必须学会闭合标签触发外部拦截！算 Loss！'},
+    {t:'<|tool_response|>', role:'tool', desc:'工具返回起始符：这是外部程序塞回来的，绝对不能让模型学着自己编造！'},
+    {t:'1216', role:'tool', desc:'工具返回的真实答案：如果对它算 Loss，等于逼模型“口算预测工具结果”，违背工具调用初衷！'},
+    {t:'<|/tool_response|>', role:'tool', desc:'工具返回结束符：由 Harness 拼入，不算 Loss。'},
+    {t:'答案是', role:'asst', desc:'✅ 助手最终回复正文：必须算 Loss！'},
+    {t:'1216', role:'asst', desc:'✅ 助手要学会从上面 tool_response 把 1216 抄进回复！算 Loss！'},
+    {t:'<|im_end|>', role:'eos', desc:'🔥 极其关键！如果这个结束符被误设为 -100，模型永远学不会停下来，上线直接变话痨！'}
+  ];
+
+  let sel = 8;
+  const maskOn = document.getElementById('s2-mask-on');
+  const eosBug = document.getElementById('s2-mask-eos-bug');
+  const stream = document.getElementById('s2-stream');
+  const inspect = document.getElementById('s2-inspect');
+
+  function render(){
+    const mOn = maskOn.checked;
+    const eBug = eosBug.checked;
+
+    stream.innerHTML = seq.map((item, i) => {
+      let hasLoss = true;
+      let cls = 'active-loss';
+      let tag = 'Loss ✓';
+
+      if (item.role === 'eos') {
+        if (eBug) { hasLoss = false; cls = 'danger-loss'; tag = 'BUG:-100!'; }
+        else { hasLoss = true; cls = 'eos-tok'; tag = 'EOS Loss✓'; }
+      } else if (item.role !== 'asst') {
+        if (mOn) { hasLoss = false; cls = 'masked'; tag = '-100'; }
+        else { hasLoss = true; cls = 'danger-loss'; tag = '误算Loss!'; }
+      }
+
+      return `<div class="mtok ${cls} ${i===sel?'sel':''}" data-i="${i}"><span>${item.t.replace(/</g,'&lt;').replace(/>/g,'&gt;')}</span><small>${tag}</small></div>`;
+    }).join('');
+
+    stream.querySelectorAll('.mtok').forEach(el => { el.onclick = () => { sel = +el.dataset.i; render(); }; });
+
+    const cur = seq[sel];
+    if (!mOn) {
+      inspect.className = 'banner bad';
+      inspect.innerHTML = `<b>⚠️ 当前关掉了 Loss Masking！</b>红色 Token（User 提问和 <code>&lt;|tool_response|&gt;1216</code>）全被算进了 Loss，模型会被迫学着模仿用户乱提问、甚至自己伪造工具返回！<br><span style="color:var(--ink2)">当前选中 <code>${cur.t.replace(/</g,'&lt;')}</code>：${cur.desc}</span>`;
+    } else if (eBug) {
+      inspect.className = 'banner bad';
+      inspect.innerHTML = `<b>💥 经典 SFT 生产事故：<code>&lt;|im_end|&gt;</code> 被错设成 -100！</b>训练 Loss 看着完全正常，上线后模型永远不吐结束符，一直胡言乱语到撑爆 <code>max_tokens</code>！`;
+    } else {
+      inspect.className = 'banner ok';
+      inspect.innerHTML = `<b>✅ 正确配置（Assistant-only Loss Masking）：</b>当前选中 <code>${cur.t.replace(/</g,'&lt;')}</code> → <b>${cur.role==='asst'||cur.role==='eos' ? '参与 Cross-Entropy Loss 计算' : 'label = -100（PyTorch ignore_index 忽略）'}</b>。<br>${cur.desc}`;
+    }
+  }
+
+  maskOn.onchange = render;
+  eosBug.onchange = render;
+  render();
+})();
+
+// ==================== SECTION 3: TOOL CALLING SLOW-MOTION RELAY ====================
+(function(){
+  const scenarios = [
+    {
+      sys: '<|im_start|>system\n可用工具: calc(op, a, b) 计算加减乘除。<|im_end|>\n',
+      usr: '<|im_start|>user\n算一下 64 * 19<|im_end|>\n<|im_start|>assistant\n',
+      tc:  '<|tool_call|>{"name":"calc","args":{"op":"mul","a":64,"b":19}}<|/tool_call|>\n',
+      tr:  '<|tool_response|>1216<|/tool_response|>\n',
+      ans: '答案是 1216。<|im_end|>',
+      execNote: 'Python 宿主解析 JSON → 调用 calc("mul", 64, 19) → 精确返回整数 1216（耗时 0.01ms）'
+    },
+    {
+      sys: '<|im_start|>system\n可用工具: get_weather(city) 查询实时天气。<|im_end|>\n',
+      usr: '<|im_start|>user\n东京现在下雨吗？<|im_end|>\n<|im_start|>assistant\n',
+      tc:  '<|tool_call|>{"name":"get_weather","args":{"city":"Tokyo"}}<|/tool_call|>\n',
+      tr:  '<|tool_response|>{"temp":"11°C","condition":"Sunny","rain":false}<|/tool_response|>\n',
+      ans: '东京现在没有下雨，天气晴朗，气温 11°C。<|im_end|>',
+      execNote: '宿主程序发起真实 HTTPS GET 请求访问天气 API → 拿到 JSON 实时天气（LLM 本身根本没有网卡！）'
+    }
+  ];
+
+  let scIdx = 0, st = 0, timer = null;
+
+  function render(){
+    const s = scenarios[scIdx];
+    document.getElementById('s3-st').textContent = `${st}/6`;
+    const llm = document.getElementById('s3-llm');
+    const harn = document.getElementById('s3-harn');
+    const llmSt = document.getElementById('s3-llm-st');
+    const harnSt = document.getElementById('s3-harn-st');
+    const llmMsg = document.getElementById('s3-llm-msg');
+    const harnMsg = document.getElementById('s3-harn-msg');
+    const ctx = document.getElementById('s3-ctx');
+    const ban = document.getElementById('s3-banner');
+
+    const esc = x => x.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    let ctxHtml = '';
+    if (st >= 1) ctxHtml += `<span class="hl-sys">${esc(s.sys)}</span><span class="hl-usr">${esc(s.usr)}</span>`;
+    if (st >= 2) ctxHtml += `<span class="hl-tc">${esc(s.tc)}</span>`;
+    if (st >= 4) ctxHtml += `<span class="hl-tr">${esc(s.tr)}</span>`;
+    if (st >= 5) ctxHtml += `<span class="hl-ans">${esc(s.ans)}</span>`;
+    ctx.innerHTML = ctxHtml || '<span style="color:#8d8277">// 等待开始：点击「▶ 下一步接力」观察 Context Window 如何一步步拼接</span>';
+
+    const cfg = [
+      {lc:'', hc:'', ls:'IDLE', hs:'IDLE', lm:'等待外部程序喂入 Prompt Context。', hm:'准备启动一轮 Agent while 循环。', bc:'', bm:'点击「▶ 下一步接力」看 Model 和 Harness 怎么一棒接一棒完成 Tool Calling！'},
+      {lc:'sleeping', hc:'running', ls:'WAITING', hs:'RUNNING · STEP 1', lm:'还没开工。', hm:'把工具说明书（JSON Schema）拼进 System Prompt，再接上 User 提问，一起送进 LLM！', bc:'', bm:'Step 1：工具列表本质上就是一段拼在 System Prompt 里的纯文本说明书。'},
+      {lc:'speaking', hc:'sleeping', ls:'GENERATING · STEP 2', hs:'WATCHING STREAM', lm:'开始逐个预测 Next Token！判断需要工具，于是输出 <|tool_call|> JSON，最后吐出 <|/tool_call|>。', hm:'紧紧盯着模型吐出的每个 Token，等待 Stop Sequence...', bc:'warn', bm:'Step 2：模型没有“调用”任何 API，它只是预测出了一串长得像 JSON 的普通 Token！'},
+      {lc:'sleeping', hc:'running', ls:'PAUSED (休眠!)', hs:'INTERCEPT + EXEC · STEP 3', lm:'已被外部程序强行暂停！完全不知道外面发生了什么。', hm:'拦截到 <|/tool_call|> 停止符！' + s.execNote, bc:'warn', bm:'Step 3（破除神秘感的关键一步）：真正跑代码/发 HTTP 请求的是你的普通宿主程序，LLM 此时完全休眠！'},
+      {lc:'sleeping', hc:'running', ls:'PAUSED', hs:'INJECT RESULT · STEP 4', lm:'马上被重新唤醒。', hm:'把执行结果包成 <|tool_response|>...<|/tool_response|>，直接拼接到 Context Window 末尾！', bc:'ok', bm:'Step 4：把工具结果变成纯文本塞回 Context，重新喂给 LLM 做下一次 Prefill/Decode。'},
+      {lc:'speaking', hc:'sleeping', ls:'RESUMED · STEP 5', hs:'WATCHING STREAM', lm:'苏醒！通过 Self-Attention 一眼看到刚才拼进来的 tool_response，结合结果吐出最终自然语言回答 + <|im_end|>！', hm:'检测到 <|im_end|>，准备跳出 while 循环。', bc:'ok', bm:'Step 5：LLM 从头到尾都在做 Next-Token Prediction，只是 Context 里多出了刚刚注入的工具结果！'},
+      {lc:'', hc:'', ls:'DONE', hs:'LOOP FINISHED', lm:'本轮结束（如果任务复杂，步骤 2→5 可以连续循环几十次，这就是 Coding Agent 的核心循环！）。', hm:'把最终答案返回给用户，退出 while 循环。', bc:'ok', bm:'✅ 闭环完成！所谓 AI Agent（如 Claude Code / Antigravity），底层就是把这个 2→5 接力循环放进 while 循环里连续跑！'}
+    ][st];
+
+    llm.className = 'actor-box ' + cfg.lc;
+    harn.className = 'actor-box ' + cfg.hc;
+    llmSt.textContent = cfg.ls;
+    harnSt.textContent = cfg.hs;
+    llmMsg.textContent = cfg.lm;
+    harnMsg.textContent = cfg.hm;
+    ban.className = 'banner ' + cfg.bc;
+    ban.textContent = cfg.bm;
+  }
+
+  document.getElementById('s3-next').onclick = () => { if(timer){clearInterval(timer);timer=null;} st = st < 6 ? st + 1 : 0; render(); };
+  document.getElementById('s3-auto').onclick = () => {
+    if (st === 6) st = 0;
+    if (timer) clearInterval(timer);
+    render();
+    timer = setInterval(() => { if(st < 6){ st++; render(); } else { clearInterval(timer); timer = null; } }, 1500);
+  };
+  document.getElementById('s3-reset').onclick = () => { if(timer){clearInterval(timer);timer=null;} st = 0; render(); };
+  document.querySelectorAll('[data-tc]').forEach(b => {
+    b.onclick = () => {
+      document.querySelectorAll('[data-tc]').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      scIdx = +b.dataset.tc; st = 0; render();
+    };
+  });
+  render();
+})();
+
+// ==================== SECTION 4: RLHF VS DPO ====================
+(function(){
+  const tArch = document.getElementById('s4-t-arch');
+  const tMath = document.getElementById('s4-t-math');
+  const pArch = document.getElementById('s4-p-arch');
+  const pMath = document.getElementById('s4-p-math');
+  tArch.onclick = () => { tArch.className='active'; tMath.className=''; pArch.style.display='block'; pMath.style.display='none'; };
+  tMath.onclick = () => { tMath.className='active'; tArch.className=''; pMath.style.display='block'; pArch.style.display='none'; };
+
+  const dwEl = document.getElementById('s4-dw');
+  const dlEl = document.getElementById('s4-dl');
+  const bEl = document.getElementById('s4-b');
+
+  function renderDPO(){
+    const dw = +dwEl.value, dl = +dlEl.value, beta = +bEl.value;
+    document.getElementById('s4-dw-v').textContent = (dw>=0?'+':'') + dw.toFixed(1);
+    document.getElementById('s4-dl-v').textContent = (dl>=0?'+':'') + dl.toFixed(1);
+    document.getElementById('s4-b-v').textContent = beta.toFixed(2);
+
+    const margin = beta * (dw - dl);
+    const sig = 1 / (1 + Math.exp(-margin));
+    const loss = -Math.log(Math.max(sig, 1e-12));
+    const drift = Math.abs(dw) + Math.abs(dl);
+
+    document.getElementById('s4-margin').textContent = (margin>=0?'+':'') + margin.toFixed(2);
+    document.getElementById('s4-loss').textContent = loss.toFixed(3);
+    document.getElementById('s4-winp').textContent = (sig * 100).toFixed(1) + '%';
+
+    const klEl = document.getElementById('s4-klrisk');
+    const note = document.getElementById('s4-dpo-note');
+    if (beta < 0.05 && drift > 2.5) {
+      klEl.textContent = '⚠️ 极高 (崩坏!)'; klEl.style.color = 'var(--red)';
+      note.className = 'banner bad';
+      note.innerHTML = '<b>⚠️ KL Penalty β 太小！</b>绳子太松，Policy 为了刷高分大幅偏离 Reference Model，极易退化成满嘴奉承套话或复读乱码（<b>Reward Hacking / KL Collapse</b>）。';
+    } else if (dw <= dl) {
+      klEl.textContent = '方向相反'; klEl.style.color = 'var(--amber)';
+      note.className = 'banner warn';
+      note.innerHTML = '<b>Rejected 分数比 Chosen 还高！</b>此时 DPO Loss 很大（' + loss.toFixed(2) + '），梯度会猛推模型：拉高 Chosen 概率、压低 Rejected 概率！';
+    } else {
+      klEl.textContent = '✅ 可控'; klEl.style.color = 'var(--green)';
+      note.className = 'banner ok';
+      note.innerHTML = '<b>✅ 健康对齐区间：</b>Chosen 相对 Reference 被稳定推高、Rejected 被压低，同时 β 拴住模型不丢失 Pre-training 的通用能力。';
+    }
+  }
+  [dwEl, dlEl, bEl].forEach(e => e.oninput = renderDPO);
+  renderDPO();
+})();
+
+// ==================== SECTION 5: LORA ====================
+(function(){
+  const rEl = document.getElementById('s5-r');
+  const viz = document.getElementById('s5-viz');
+
+  function render(){
+    const r = +rEl.value;
+    document.getElementById('s5-r-val').textContent = r;
+    const orig = 4096 * 4096;
+    const lora = 2 * 4096 * r;
+    const pct = (lora / orig) * 100;
+    document.getElementById('s5-pct').textContent = `仅训练原参数的 ${pct.toFixed(2)}%（省 ${Math.round(orig/lora)}× 梯度与 AdamW 显存！）`;
+    document.getElementById('s5-lora-p').textContent = (lora / 1e6).toFixed(2) + ' M';
+    document.getElementById('s5-lora-s').textContent = `A(4096×${r}) + B(${r}×4096)`;
+    document.getElementById('s5-qlora').textContent = `~${(6.5 + r * 0.04).toFixed(1)} GB`;
+
+    const thinW = Math.max(22, Math.min(72, 16 + r * 0.45));
+    viz.innerHTML = `
+      <div class="mat-box" style="width:128px;height:128px;background:#dfe8f5;border:2px solid var(--blue);color:var(--blue)">
+        W₀ (Frozen)<br>4096 × 4096<br><span style="font-size:10px">16.8M 冻结</span>
+      </div>
+      <div style="font:700 22px var(--mono);color:var(--ink3)">+</div>
+      <div class="mat-box" style="width:${thinW}px;height:128px;background:var(--accent-soft);border:2px solid var(--accent);color:var(--accent)">
+        A<br>4096×${r}
+      </div>
+      <div style="font:700 18px var(--mono);color:var(--accent)">×</div>
+      <div class="mat-box" style="width:128px;height:${thinW}px;background:var(--green-soft);border:2px solid var(--green);color:var(--green)">
+        B (Init=0!) · ${r}×4096
+      </div>
+      <div style="font:700 22px var(--mono);color:var(--ink3)">=</div>
+      <div class="mat-box" style="width:128px;height:128px;background:var(--soft);border:2px dashed var(--ink2);color:var(--ink)">
+        Merged W'<br>4096 × 4096<br><span style="font-size:10px;color:var(--green)">推理 0 额外开销</span>
+      </div>
+    `;
+  }
+  rEl.oninput = render;
+  render();
+})();
+
+// ==================== SECTION 6: QUIZ ====================
+(function(){
+  const qs = [
+    {
+      q: '1. 做 SFT（Supervised Fine-Tuning）时，为什么要把 User 提问和 <|tool_response|> 的 label 设成 -100（Assistant-only Loss Masking）？',
+      opts: [
+        '因为模型只需要学会生成助手回复和工具调用，不需要浪费梯度模仿用户提问，更绝不能学着自己伪造工具返回结果',
+        '因为 Transformer 无法读取 label=-100 的 Token',
+        '为了把序列长度砍掉一半'
+      ],
+      ans: 0,
+      fb: '精准！Masking 只屏蔽 Loss 计算，模型在 Forward Pass 里依然通过 Self-Attention 完整阅读 User 和 Tool Response！'
+    },
+    {
+      q: '2. 当 LLM 决定调用一个工具（如计算器或搜索引擎）时，是谁真正发起了执行？',
+      opts: [
+        'GPU Tensor Cores 内部自带 HTTP 网卡和 Python 解释器',
+        'LLM 只负责吐出 <|tool_call|>...<|/tool_call|> 文本；外部 Agent Harness 检测到 Stop Sequence 后暂停生成、真正执行工具，再把结果拼回 Context 唤醒 LLM',
+        'Tokenizer 在 Decode 时自动执行代码'
+      ],
+      ans: 1,
+      fb: '彻底破除黑盒！Tool Calling = SFT 协议 + Stop Sequence 拦截 + 外部 while 循环执行与注入。'
+    },
+    {
+      q: '3. 相比经典 RLHF (PPO)，为什么 DPO（Direct Preference Optimization）工程落地简单得多？',
+      opts: [
+        'DPO 不需要任何偏好数据',
+        'DPO 用数学推导消去了独立的 Reward Model 和 Critic 网络，只需 Policy + 冻结 Reference 两个模型，用简单的二分类 Loss 直接在 (Chosen, Rejected) 对上训练',
+        'DPO 完全不需要计算梯度'
+      ],
+      ans: 1,
+      fb: '满分！2 个模型代替 4 个模型，无需在线 PPO Rollout，既省显存又极稳定。'
+    },
+    {
+      q: '4. LoRA 微调时，为什么规定矩阵 B 必须全初始化为 0（而不是随机初始化）？',
+      opts: [
+        '这样 Step 0 时 ΔW = A @ B = 0，保证微调刚开始的一瞬间 100% 保留 Base Model 原有能力，不会一上来就注入随机噪声把模型搞乱',
+        '因为全 0 矩阵能省一半内存',
+        '因为 PyTorch 不支持两个随机矩阵相乘'
+      ],
+      ans: 0,
+      fb: '漂亮！同时保留 A 为随机高斯，保证第一步 Backprop 时 B 就能拿到非零梯度立刻开始学习。'
+    }
+  ];
+
+  const box = document.getElementById('s6-quiz');
+  box.innerHTML = qs.map((item, qi) => `
+    <div class="quiz-item" data-qi="${qi}">
+      <div style="font-weight:700;font-size:15.5px">${item.q}</div>
+      <div class="quiz-opts">
+        ${item.opts.map((o, oi) => `<button class="q-opt" data-oi="${oi}">${o}</button>`).join('')}
+      </div>
+      <div class="q-fb">${item.fb}</div>
+    </div>
+  `).join('');
+
+  box.querySelectorAll('.quiz-item').forEach(el => {
+    const qi = +el.dataset.qi;
+    const fb = el.querySelector('.q-fb');
+    el.querySelectorAll('.q-opt').forEach(btn => {
+      btn.onclick = () => {
+        const oi = +btn.dataset.oi;
+        el.querySelectorAll('.q-opt').forEach((b, idx) => {
+          b.classList.remove('correct','wrong');
+          if (idx === qs[qi].ans) b.classList.add('correct');
+          else if (idx === oi) b.classList.add('wrong');
+        });
+        fb.classList.add('show');
+      };
+    });
+  });
+})();
+</script>
+</body>
+</html>

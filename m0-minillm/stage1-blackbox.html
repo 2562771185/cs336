@@ -1,0 +1,1593 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 1 站 · 看穿 0→1 黑盒：一句话如何变成下一个字</title>
+<style>
+:root{
+  --bg:#faf6ef;
+  --card:#ffffff;
+  --soft:#f5efe5;
+  --ink:#26211d;
+  --ink2:#6b6158;
+  --ink3:#9c9186;
+  --line:#e6ddd0;
+  --accent:#df5d38;
+  --accent-soft:#fff0ea;
+  --blue:#2574d8;
+  --blue-soft:#eaf3ff;
+  --green:#1f8a5b;
+  --green-soft:#e7f7ef;
+  --amber:#b87614;
+  --amber-soft:#fdf5e3;
+  --red:#c93737;
+  --red-soft:#fdecec;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --serif:"Songti SC","Noto Serif SC",Georgia,serif;
+  --sans:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15.5px/1.75 var(--sans);-webkit-font-smoothing:antialiased}
+main{max-width:1040px;margin:0 auto;padding:48px 24px 120px}
+h1,h2,h3{font-family:var(--serif);letter-spacing:.01em;margin:0}
+h1{font-size:40px;line-height:1.22;margin-top:8px}
+h2{font-size:26px;line-height:1.3;margin-top:6px}
+h3{font-size:17px;line-height:1.4;margin-bottom:8px;font-family:var(--sans);font-weight:700}
+p{margin:8px 0}
+code{font-family:var(--mono);font-size:13px;background:#f2ebe0;padding:2px 6px;border-radius:5px;color:#5a3222}
+.eyebrow{font:700 12px/1 var(--mono);color:var(--accent);letter-spacing:.14em;text-transform:uppercase}
+.lead{font-size:18px;color:var(--ink2);margin:12px 0 0;max-width:760px}
+.sub{color:var(--ink2);margin:6px 0 0;font-size:15px}
+
+/* Top Pipeline Overview */
+.pipeline-bar{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:26px}
+.pipe-node{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;text-decoration:none;color:var(--ink);transition:all .18s ease;position:relative}
+.pipe-node:hover{border-color:var(--accent);transform:translateY(-2px);box-shadow:0 6px 18px rgba(38,33,29,.06)}
+.pipe-num{font:700 11px/1 var(--mono);color:var(--accent);letter-spacing:.08em}
+.pipe-title{font-weight:700;font-size:14.5px;margin-top:4px}
+.pipe-desc{font-size:12px;color:var(--ink2);margin-top:2px;line-height:1.4}
+
+section{margin-top:76px;scroll-margin-top:24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px 24px;margin-top:16px;box-shadow:0 2px 10px rgba(38,33,29,.025)}
+.takeaway{border-left:3.5px solid var(--accent);background:var(--accent-soft);padding:13px 16px;border-radius:0 12px 12px 0;margin-top:14px;font-size:14.5px}
+.takeaway b{color:var(--accent)}
+.code-link{display:inline-flex;align-items:center;gap:6px;margin-top:12px;font:12.5px/1.4 var(--mono);color:var(--ink2);background:var(--soft);padding:6px 11px;border-radius:8px}
+
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.between{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+.split{display:grid;grid-template-columns:1.15fr 1fr;gap:20px;align-items:start}
+.split-eq{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+
+button{font:600 13.5px/1 var(--sans);padding:9px 15px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;transition:all .15s}
+button:hover{border-color:var(--ink)}
+button.active{background:var(--ink);border-color:var(--ink);color:#fff}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover{background:#c94d2b;border-color:#c94d2b}
+button.ghost{background:var(--soft);border-color:transparent}
+button.ghost:hover{border-color:var(--line)}
+button.danger{background:var(--red);border-color:var(--red);color:#fff}
+
+input[type=text]{font:15px/1.5 var(--sans);border:1px solid var(--line);border-radius:10px;padding:9px 12px;background:#fffdf9;color:var(--ink);width:100%}
+input[type=text]:focus{outline:2px solid #f4bcab;border-color:var(--accent)}
+input[type=range]{accent-color:var(--accent);cursor:pointer}
+label.toggle{display:inline-flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;user-select:none;background:var(--soft);padding:6px 12px;border-radius:999px}
+
+/* Section 1: Token & Vector */
+.token-strip{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.tok-box{min-width:64px;padding:10px 12px;border-radius:12px;border:1.5px solid var(--line);background:#fffdf9;cursor:pointer;text-align:center;transition:all .15s}
+.tok-box:hover{border-color:var(--accent)}
+.tok-box.sel{border-color:var(--accent);background:var(--accent-soft);transform:translateY(-2px)}
+.tok-char{font-size:20px;font-weight:700;line-height:1.2}
+.tok-id{font:11.5px/1.4 var(--mono);color:var(--ink2);margin-top:4px}
+.tok-pos{font:11px/1.2 var(--mono);color:var(--blue);margin-top:2px}
+
+.vec-panel{background:var(--soft);border-radius:14px;padding:16px 18px;margin-top:16px}
+.vec-row{display:grid;grid-template-columns:138px 1fr;gap:12px;align-items:center;margin:10px 0}
+.vec-label{font:600 12.5px/1.3 var(--mono);color:var(--ink2)}
+.vec-cells{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+.vcell{border-radius:8px;padding:7px 4px;text-align:center;font:600 11.5px/1.2 var(--mono);transition:all .2s}
+.vec-op{text-align:center;font:700 14px/1 var(--mono);color:var(--ink3);margin:2px 0 2px 150px}
+
+/* Section 2: Attention */
+.attn-stage{position:relative;padding:18px 8px 8px;overflow-x:auto}
+.attn-svg{width:100%;height:150px;display:block}
+.attn-tokens{display:flex;justify-content:space-between;gap:6px;margin-top:4px}
+.at-btn{flex:1;min-width:38px;padding:10px 4px;border-radius:10px;border:1.5px solid var(--line);background:#fff;text-align:center;cursor:pointer;font-size:17px;font-weight:700;transition:all .15s;position:relative}
+.at-btn small{display:block;font:10.5px/1 var(--mono);color:var(--ink3);margin-top:4px}
+.at-btn.sel{border-color:var(--accent);background:var(--accent);color:#fff}
+.at-btn.sel small{color:rgba(255,255,255,.85)}
+.at-btn.future{opacity:.38;background:#f2eee8}
+.at-btn.target-hi{border-color:var(--blue);background:var(--blue-soft)}
+
+.heat-table{border-collapse:collapse;width:100%;font:12px var(--mono);table-layout:fixed}
+.heat-table th,.heat-table td{text-align:center;padding:6px 2px;border:1px solid #f0e8dc}
+.heat-table th{background:var(--soft);color:var(--ink2);font-weight:600;font-family:var(--sans)}
+.heat-table tr.active-row th:first-child{background:var(--accent);color:#fff}
+.heat-cell{transition:all .2s;border-radius:3px}
+.weight-bars{display:flex;flex-direction:column;gap:7px;margin-top:10px}
+.wbar{display:grid;grid-template-columns:56px 1fr 48px;gap:8px;align-items:center;font:13px var(--mono)}
+.wbar-track{height:14px;background:#efe8dd;border-radius:999px;overflow:hidden}
+.wbar-fill{height:100%;background:var(--blue);border-radius:999px;transition:width .25s ease}
+.wbar.top .wbar-fill{background:var(--accent)}
+.wbar.top{font-weight:700;color:var(--accent)}
+
+/* Section 3: Causal Mask */
+.mask-grid{border-collapse:collapse;width:100%;font:12px var(--mono);table-layout:fixed;margin-top:12px}
+.mask-grid th,.mask-grid td{border:1px solid var(--line);padding:8px 4px;text-align:center;transition:all .25s}
+.mask-grid th{background:var(--soft);font-family:var(--sans);font-size:13px}
+.cell-allowed{background:var(--green-soft);color:var(--green);font-weight:600}
+.cell-masked{background:#2d2824;color:#a89e94}
+.cell-cheat{background:var(--red-soft);color:var(--red);font-weight:700;animation:pulseRed 1.4s infinite}
+@keyframes pulseRed{0%,100%{background:#fdecec}50%{background:#fad0d0}}
+.outcome-box{border-radius:14px;padding:16px 18px;border:1.5px solid var(--line);transition:all .25s}
+.outcome-box.ok{background:var(--green-soft);border-color:#9cd7bb}
+.outcome-box.bad{background:var(--red-soft);border-color:#ebb0b0}
+.sample-mono{font:13.5px/1.6 var(--mono);background:rgba(255,255,255,.8);padding:10px 12px;border-radius:10px;margin-top:10px;border:1px solid rgba(0,0,0,.07)}
+
+/* Section 4: Loss & Backprop */
+.kpi-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px}
+.kpi{background:var(--soft);border-radius:12px;padding:12px 14px}
+.kpi span{display:block;font-size:12px;color:var(--ink2)}
+.kpi b{display:block;font:700 24px/1.25 var(--mono);margin-top:2px}
+.prob-list{display:flex;flex-direction:column;gap:9px}
+.p-row{display:grid;grid-template-columns:72px 1fr 118px;gap:10px;align-items:center}
+.p-tok{font-weight:700;font-size:15px;display:flex;align-items:center;gap:5px}
+.p-tok .tag-gt{font:700 10px/1 var(--mono);background:var(--green);color:#fff;padding:3px 5px;border-radius:4px}
+.p-track{height:22px;background:#efe8dd;border-radius:8px;overflow:hidden;position:relative}
+.p-fill{height:100%;border-radius:8px;transition:width .28s ease}
+.p-meta{font:12px/1.2 var(--mono);color:var(--ink2);text-align:right}
+.grad-pill{display:inline-block;font:700 11px/1 var(--mono);padding:2px 6px;border-radius:999px;margin-left:4px}
+.grad-up{background:var(--green-soft);color:var(--green)}
+.grad-dn{background:var(--red-soft);color:var(--red)}
+.chart-box{background:#fffdf9;border:1px solid var(--line);border-radius:12px;padding:12px}
+.chart-box svg{width:100%;height:auto;display:block}
+
+/* Section 5: Sampler */
+.gen-stream{min-height:76px;background:#fffdf9;border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;font-size:20px;line-height:1.7;display:flex;flex-wrap:wrap;align-items:center;gap:3px}
+.g-tok{padding:2px 5px;border-radius:6px;transition:all .25s}
+.g-tok.prompt{background:var(--soft);color:var(--ink2)}
+.g-tok.gen{background:var(--blue-soft);color:var(--blue);font-weight:600}
+.g-tok.newest{background:var(--accent);color:#fff;animation:popIn .35s ease}
+.g-tok.eos{background:#2d2824;color:#ffd27d;font:600 12px/1.6 var(--mono);padding:4px 8px}
+@keyframes popIn{0%{transform:scale(1.25)}100%{transform:scale(1)}}
+.cut-bar{opacity:.35;text-decoration:line-through}
+
+/* Section 6: Quiz */
+.quiz-item{border-top:1px solid var(--line);padding-top:16px;margin-top:16px}
+.quiz-item:first-child{border-top:none;padding-top:0;margin-top:0}
+.quiz-opts{display:grid;gap:8px;margin-top:10px}
+.q-opt{text-align:left;border-radius:12px;padding:11px 14px;font-weight:500;line-height:1.5}
+.q-opt.correct{background:var(--green-soft);border-color:var(--green);color:#145c3c}
+.q-opt.wrong{background:var(--red-soft);border-color:var(--red);color:#8f2222}
+.q-fb{margin-top:10px;font-size:14px;padding:10px 14px;border-radius:10px;background:var(--soft);display:none}
+.q-fb.show{display:block}
+
+/* Full-Pipeline Overview Animation */
+.hero-anim{margin-top:26px}
+.anim-svg-wrap{background:#fffdf9;border:1px solid var(--line);border-radius:14px;padding:12px 10px 8px;margin-top:14px;overflow-x:auto}
+.anim-svg{width:100%;min-width:760px;height:auto;display:block}
+.anim-narration{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;padding:14px 16px;border-radius:12px;background:var(--soft);border-left:4px solid var(--blue);transition:border-color .2s,background .2s}
+.anim-narration.mode-sample{border-left-color:var(--accent);background:var(--accent-soft)}
+.anim-narration.mode-back{border-left-color:var(--red);background:var(--red-soft)}
+.anim-narration.mode-update{border-left-color:var(--green);background:var(--green-soft)}
+.stage-pill{display:inline-block;font:700 11px/1 var(--mono);padding:4px 8px;border-radius:999px;background:var(--blue);color:#fff;margin-right:8px;vertical-align:middle}
+.stage-pill.sample{background:var(--accent)}
+.stage-pill.back{background:var(--red)}
+.stage-pill.update{background:var(--green)}
+.shape-tag{font:600 12px/1 var(--mono);color:var(--ink2);background:rgba(255,255,255,.85);border:1px solid var(--line);padding:5px 9px;border-radius:8px;white-space:nowrap}
+.step-dots{display:flex;gap:6px;align-items:center;margin-top:12px;flex-wrap:wrap}
+.step-dot{font:600 11.5px/1 var(--mono);padding:5px 9px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink2);cursor:pointer;transition:all .15s}
+.step-dot.cur{background:var(--ink);border-color:var(--ink);color:#fff}
+.step-dot.cur-back{background:var(--red);border-color:var(--red);color:#fff}
+.pulse-ring{animation:ringPulse 1.1s ease-out infinite}
+@keyframes ringPulse{0%{opacity:.9;r:6}100%{opacity:0;r:16}}
+
+@media (max-width:860px){
+  .pipeline-bar{grid-template-columns:repeat(2,1fr)}
+  .split,.split-eq{grid-template-columns:1fr}
+  h1{font-size:30px}
+  .vec-row{grid-template-columns:1fr}
+  .vec-op{margin-left:0}
+}
+
+/* Unified 7-Stage Top Navigation */
+.site-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;margin-bottom:26px;background:#fff;border:1px solid var(--line);border-radius:14px;font-size:13px}
+.site-bar a{text-decoration:none;color:var(--ink2);padding:5px 10px;border-radius:999px;transition:all .15s;font-weight:600}
+.site-bar a:hover{background:var(--soft);color:var(--ink)}
+.site-bar a.home-link{color:var(--accent);background:var(--accent-soft)}
+.site-bar a.home-link:hover{background:var(--accent);color:#fff}
+.site-bar a.cur-stage{background:var(--ink);color:#fff}
+.site-bar .stage-links{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+</style>
+</head>
+<body>
+<main>
+  <nav class="site-bar" aria-label="全站导航">
+    <a class="home-link" href="../index.html">← 0→1→10 主页</a>
+    <div class="stage-links"><a href="stage1-blackbox.html" class="cur-stage">1 · 黑盒</a><a href="stage2-bpe.html" class="">2 · BPE</a><a href="stage3-systems.html" class="">3 · 算力</a><a href="stage4-data-scaling.html" class="">4 · 数据</a><a href="stage5-posttraining.html" class="">5 · 对齐</a><a href="stage6-reasoning.html" class="">6 · 推理</a><a href="stage7-modern-arch.html" class="">7 · 前沿</a></div>
+    <div class="stage-links"><a href="stage2-bpe.html">下一站 →</a></div>
+  </nav>
+  <header>
+    <div class="eyebrow">LLM 0 → 1 → 10 · 第 1 站</div>
+    <h1>看穿 0→1 黑盒：一句话如何变成下一个字</h1>
+    <p class="lead">不啃英文 PDF，不硬背公式。跟踪 <code>「从前，有一个」</code> 走进你刚刚亲手跑通的 3.22M 模型，逐站点击、拖动、搞破坏，用直觉彻底看懂 LLM 内部发生的 5 件事。</p>
+
+    <nav class="pipeline-bar" aria-label="5-step pipeline">
+      <a class="pipe-node" href="#s1">
+        <div class="pipe-num">STEP 01</div>
+        <div class="pipe-title">Token &amp; Embedding</div>
+        <div class="pipe-desc">文字 → Token ID → Embedding + Pos</div>
+      </a>
+      <a class="pipe-node" href="#s2">
+        <div class="pipe-num">STEP 02</div>
+        <div class="pipe-title">Self-Attention</div>
+        <div class="pipe-desc">回头看 Context，用 Q/K/V 汇聚线索</div>
+      </a>
+      <a class="pipe-node" href="#s3">
+        <div class="pipe-num">STEP 03</div>
+        <div class="pipe-title">Causal Mask</div>
+        <div class="pipe-desc">遮住未来 Token，防止训练作弊</div>
+      </a>
+      <a class="pipe-node" href="#s4">
+        <div class="pipe-num">STEP 04</div>
+        <div class="pipe-title">Loss &amp; Backprop</div>
+        <div class="pipe-desc">算 Cross-Entropy，反向更新权重</div>
+      </a>
+      <a class="pipe-node" href="#s5">
+        <div class="pipe-num">STEP 05</div>
+        <div class="pipe-title">Autoregressive Sampling</div>
+        <div class="pipe-desc">逐个采样 Token 拼回 Context 循环吐字</div>
+      </a>
+    </nav>
+
+    <!-- ==================== FULL-PIPELINE OVERVIEW ANIMATION ==================== -->
+    <div class="card hero-anim" id="overview">
+      <div class="between">
+        <div>
+          <div class="eyebrow">FULL PIPELINE · 全貌联动动画</div>
+          <h3 style="margin:4px 0 0;font-size:18px">先看整台机器怎么一起转（Forward / Sampling Loop / Backpropagation）</h3>
+        </div>
+        <div class="row">
+          <button id="ov-mode-inf" class="active">Inference 全貌（生成闭环）</button>
+          <button id="ov-mode-trn">Training 全貌（含 Backprop）</button>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:12px;justify-content:space-between">
+        <div class="row">
+          <button id="ov-play" class="primary">⏸ Pause</button>
+          <button id="ov-prev" class="ghost">◀ Prev</button>
+          <button id="ov-next" class="ghost">Next ▶</button>
+        </div>
+        <span style="font-size:13px;color:var(--ink2)">点击任意模块或下方步骤胶囊可定点暂停查看 Tensor Shape</span>
+      </div>
+
+      <div class="anim-svg-wrap">
+        <svg id="ov-svg" class="anim-svg" viewBox="0 0 960 325"></svg>
+      </div>
+
+      <div id="ov-narr" class="anim-narration">
+        <div style="flex:1;min-width:260px">
+          <span id="ov-pill" class="stage-pill">FORWARD</span>
+          <strong id="ov-title"></strong>
+          <div id="ov-desc" style="font-size:14px;color:var(--ink2);margin-top:4px"></div>
+        </div>
+        <div class="row">
+          <span id="ov-shape" class="shape-tag"></span>
+          <a id="ov-jump" href="#s1" style="font-size:13px;font-weight:600;color:var(--accent);text-decoration:none;white-space:nowrap">深入实验 ↓</a>
+        </div>
+      </div>
+
+      <div id="ov-dots" class="step-dots"></div>
+    </div>
+  </header>
+
+  <!-- ==================== SECTION 1 ==================== -->
+  <section id="s1">
+    <div class="eyebrow">STEP 01 · TOKEN &amp; EMBEDDING</div>
+    <h2>文字怎么进模型？Token ID + Embedding + Positional Embedding</h2>
+    <p class="sub">神经网络只认浮点数，不认汉字。每个字符进入 Transformer 前，必须经过 3 步映射。</p>
+    <div class="takeaway"><b>核心结论：</b><code>tok_emb</code>（Token Embedding）负责表达“这是什么 Token”，<code>pos_emb</code>（Positional Embedding）负责表达“它在序列里的位置”。两者相加后，同一个字出现在不同位置，输入向量就完全不同。</div>
+
+    <div class="card">
+      <div class="between">
+        <div style="flex:1;min-width:240px">
+          <input id="s1-input" type="text" value="从前，有一个小人" maxlength="14" placeholder="输入任意短句（最多 14 字）">
+        </div>
+        <div class="row">
+          <button class="ghost" data-s1-preset="从前，有一个小人">中文童话</button>
+          <button class="ghost" data-s1-preset="我爱你你也爱我">同字不同位</button>
+          <button class="ghost" data-s1-preset="ある日、リリー">日文</button>
+          <button class="ghost" data-s1-preset="Once upon">英文</button>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:14px;justify-content:space-between">
+        <span style="font-size:13.5px;color:var(--ink2)">点击下面任意一个 Token，看它的 Embedding 切片（真实模型 <code>d_model=256</code>，这里展示前 8 维）：</span>
+        <label class="toggle">
+          <input id="s1-pos-toggle" type="checkbox" checked>
+          <span>加上 Positional Embedding (<code>pos_emb</code>)</span>
+        </label>
+      </div>
+
+      <div id="s1-tokens" class="token-strip"></div>
+
+      <div class="vec-panel">
+        <div class="between" style="margin-bottom:8px">
+          <strong id="s1-vec-title">Token：「从」（pos=0）</strong>
+          <span id="s1-vec-note" style="font-size:13px;color:var(--ink2)"></span>
+        </div>
+        <div class="vec-row">
+          <div class="vec-label">tok_emb[id]</div>
+          <div id="s1-tok-vec" class="vec-cells"></div>
+        </div>
+        <div class="vec-op">+</div>
+        <div class="vec-row">
+          <div class="vec-label">pos_emb[pos]</div>
+          <div id="s1-pos-vec" class="vec-cells"></div>
+        </div>
+        <div class="vec-op">=</div>
+        <div class="vec-row">
+          <div class="vec-label" style="color:var(--accent)">Input x → Transformer</div>
+          <div id="s1-sum-vec" class="vec-cells"></div>
+        </div>
+      </div>
+
+      <div class="code-link">对应 m0-minillm/train.py：<code>x = self.tok_emb(idx) + self.pos_emb(pos)</code></div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 2 ==================== -->
+  <section id="s2">
+    <div class="eyebrow">STEP 02 · MULTI-HEAD SELF-ATTENTION</div>
+    <h2>Multi-Head Self-Attention：每个 Token 如何回头看 Context？</h2>
+    <p class="sub">单个 Token 孤立看没有足够语义——读到「它」时，模型必须回头锁定「小狗」，才能预测后面大概率接「汪汪叫」或「摇尾巴」。</p>
+    <div class="takeaway"><b>直觉理解 Q / K / V：</b>每个 Token 同时映射出 3 个向量——<b>Query (Q)</b> 表示“我在找什么信息”，<b>Key (K)</b> 表示“我能提供什么索引”，<b>Value (V)</b> 是“我实际携带的内容”。<b>当前 Token 的 Q 与前面所有 Token 的 K 做 Dot Product 打分 → 经 Softmax 得到 Attention Weights → 对大家的 V 加权求和。</b></div>
+
+    <div class="card">
+      <div class="between">
+        <div class="row">
+          <span style="font-size:13.5px;color:var(--ink2);font-weight:600">选一句话：</span>
+          <button class="active" data-s2-sent="0">小狗与“它”</button>
+          <button data-s2-sent="1">莉莉问妈妈</button>
+          <button data-s2-sent="2">小猫吃鱼</button>
+        </div>
+        <div class="row">
+          <span style="font-size:13.5px;color:var(--ink2);font-weight:600">切换 Attention Head（<code>n_heads</code>）：</span>
+          <button class="active" data-s2-head="0">Head 1 · Coreference</button>
+          <button data-s2-head="1">Head 2 · Local Window</button>
+          <button data-s2-head="2">Head 3 · Verb-Object</button>
+        </div>
+      </div>
+
+      <p id="s2-head-hint" style="font-size:14px;color:var(--blue);background:var(--blue-soft);padding:9px 13px;border-radius:10px;margin-top:14px"></p>
+
+      <div class="attn-stage">
+        <svg id="s2-svg" class="attn-svg" viewBox="0 0 900 150" preserveAspectRatio="none"></svg>
+        <div id="s2-tokens" class="attn-tokens"></div>
+      </div>
+
+      <div class="split" style="margin-top:18px">
+        <div>
+          <h3>当前 Token 的 Attention Weights</h3>
+          <p id="s2-explain" style="font-size:13.5px;color:var(--ink2);margin:0 0 8px"></p>
+          <div id="s2-bars" class="weight-bars"></div>
+        </div>
+        <div>
+          <h3>完整 Lower-Triangular Attention Matrix</h3>
+          <p style="font-size:13px;color:var(--ink2);margin:0 0 8px">每一行代表该 Token 回头看前面所有 Token 的 Attention Weight，颜色越深 = 权重越高。</p>
+          <div id="s2-matrix"></div>
+        </div>
+      </div>
+
+      <div class="code-link">对应 m0-minillm/train.py：<code>weights = F.softmax((q @ k.T) / sqrt(d_k), dim=-1); out = weights @ v</code></div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 3 ==================== -->
+  <section id="s3">
+    <div class="eyebrow">STEP 03 · CAUSAL MASK</div>
+    <h2>Causal Mask：为什么必须把未来 Token 遮住？</h2>
+    <p class="sub">训练时 GPU 会把整个 Sequence 一次性并行前向计算。如果 Attention Matrix 右上角不加 Mask，模型就会在训练时直接偷看答案。</p>
+    <div class="takeaway"><b>核心原理：</b>把所有未来位置的 Attention Score 强行填成 <code>-inf</code>，经过 <code>Softmax</code> 后 <code>e^(-inf) = 0</code>，权重精准归零——彻底切断信息泄露（Data Leakage）。</div>
+
+    <div class="card">
+      <div class="between">
+        <div>
+          <strong style="font-size:15px">亲手破坏试试看：</strong>
+          <span style="font-size:14px;color:var(--ink2)">关掉 Causal Mask，看看 Matrix 和训练结果会发生什么！</span>
+        </div>
+        <div class="row">
+          <button id="s3-on" class="primary">Causal Mask: ON（正常训练）</button>
+          <button id="s3-off">Causal Mask: OFF（偷看未来）</button>
+        </div>
+      </div>
+
+      <div class="split" style="margin-top:16px">
+        <div>
+          <div style="font-size:13px;color:var(--ink2)">Sequence：<code>从 → 前 → ， → 有 → 一 → 个</code>（行 = Query，列 = 可见的 Key）</div>
+          <div id="s3-grid"></div>
+        </div>
+        <div>
+          <div id="s3-outcome" class="outcome-box ok"></div>
+        </div>
+      </div>
+
+      <div class="code-link">对应 m0-minillm/train.py 第 79 行：<code>scores = scores.masked_fill(~self.causal_mask[:, :, :T, :T], float("-inf"))</code></div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 4 ==================== -->
+  <section id="s4">
+    <div class="eyebrow">STEP 04 · LOSS &amp; BACKPROPAGATION</div>
+    <h2>Logits、Cross-Entropy Loss 与 Backpropagation</h2>
+    <p class="sub">经过多层 Transformer Block（Self-Attention + SwiGLU FFN + RMSNorm）后，<code>lm_head</code> 输出词表每个 Token 的原始分数（<code>logits</code>），经 <code>Softmax</code> 变成概率，再按 Ground Truth 算 <code>Cross-Entropy Loss = -ln(p)</code>，通过 Backpropagation 微调权重。</p>
+    <div class="takeaway"><b>亲手体验 Gradient Descent：</b>每点一次「Run 1 Step」，Ground Truth <code>「小」</code> 收到正梯度被往上拉，其他错误候选收到负梯度被往下压。<b>试试把 Learning Rate (<code>lr</code>) 拉到 3.5 以上，亲眼看梯度震荡/训崩！</b></div>
+
+    <div class="card">
+      <div class="between" style="margin-bottom:14px">
+        <div style="font-size:15px">Input Context：<code>从前，有一个</code> → Ground Truth Next Token：<strong style="color:var(--green)">「小」</strong></div>
+        <div class="row">
+          <label style="font-size:13.5px;display:inline-flex;align-items:center;gap:8px">
+            <span>Learning Rate <code>lr</code>：<strong id="s4-lr-val">0.50</strong></span>
+            <input id="s4-lr" type="range" min="0.05" max="4.5" step="0.05" value="0.50" style="width:140px">
+          </label>
+          <button id="s4-step" class="primary">▶ Run 1 Step (Backprop)</button>
+          <button id="s4-step5">▶▶ Run 5 Steps</button>
+          <button id="s4-reset" class="ghost">↺ Reset</button>
+        </div>
+      </div>
+
+      <div class="kpi-strip">
+        <div class="kpi"><span>Step</span><b id="s4-step-num">0</b></div>
+        <div class="kpi"><span>Cross-Entropy Loss = -ln(p)</span><b id="s4-loss" style="color:var(--accent)">—</b></div>
+        <div class="kpi"><span>Perplexity = e^Loss（等效 N 选 1）</span><b id="s4-ppl" style="color:var(--blue)">—</b></div>
+      </div>
+
+      <div class="split">
+        <div>
+          <h3>Next-Token Probabilities &amp; Gradient</h3>
+          <div id="s4-probs" class="prob-list"></div>
+          <p id="s4-status" style="font-size:13.5px;color:var(--ink2);margin-top:12px"></p>
+        </div>
+        <div>
+          <h3>Loss Curve</h3>
+          <div class="chart-box">
+            <svg id="s4-chart" viewBox="0 0 420 210"></svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Train vs Val Overfitting mini-explorer -->
+      <div style="margin-top:22px;padding-top:18px;border-top:1px dashed var(--line)">
+        <div class="between">
+          <div>
+            <h3>为什么训练时要同时盯 <code>train_loss</code> 和 <code>val_loss</code>？</h3>
+            <p style="font-size:13.5px;color:var(--ink2);margin:0">拖动 Training Steps，观察 Generalization 与 Overfitting 的分水岭：</p>
+          </div>
+          <label style="font-size:13.5px;display:inline-flex;align-items:center;gap:10px">
+            <span>Training Steps：<strong id="s4-ov-step">800</strong></span>
+            <input id="s4-ov-slider" type="range" min="0" max="4000" step="100" value="800" style="width:180px">
+          </label>
+        </div>
+        <div class="split" style="margin-top:12px;align-items:center">
+          <div class="chart-box"><svg id="s4-ov-chart" viewBox="0 0 460 175"></svg></div>
+          <div id="s4-ov-desc" class="outcome-box ok"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 5 ==================== -->
+  <section id="s5">
+    <div class="eyebrow">STEP 05 · AUTOREGRESSIVE SAMPLING</div>
+    <h2>Autoregressive Sampling：模型如何逐个 Token 吐出文本？</h2>
+    <p class="sub">Inference 不会一次性生成整段话，而是一个朴素的循环：把当前 Context 塞进模型 → 取最后一个位置的概率分布 → 按 Temperature &amp; Top-k 采样 1 个 Token → 拼回末尾继续！</p>
+    <div class="takeaway"><b>拧动下面两个采样旋钮：</b><code>Temperature</code> 控制分布是尖锐保守还是扁平发散；<code>Top-k</code> 直接截断排名在 k 之后的低概率长尾 Token。</div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:14px">
+        <div class="row">
+          <label style="font-size:13.5px;display:inline-flex;align-items:center;gap:8px;background:var(--soft);padding:7px 12px;border-radius:999px">
+            <span><code>temperature</code>：<strong id="s5-temp-val">0.80</strong></span>
+            <input id="s5-temp" type="range" min="0.1" max="2.0" step="0.1" value="0.8" style="width:120px">
+          </label>
+          <label style="font-size:13.5px;display:inline-flex;align-items:center;gap:8px;background:var(--soft);padding:7px 12px;border-radius:999px">
+            <span><code>top-k</code>：<strong id="s5-topk-val">4</strong></span>
+            <input id="s5-topk" type="range" min="1" max="7" step="1" value="4" style="width:100px">
+          </label>
+        </div>
+        <div class="row">
+          <button id="s5-next" class="primary">▶ Sample Next Token (+1)</button>
+          <button id="s5-auto">▶▶ Auto Generate</button>
+          <button id="s5-reset" class="ghost">↺ Reset</button>
+        </div>
+      </div>
+
+      <div style="font-size:13px;color:var(--ink2);margin-bottom:6px">
+        当前 Context（灰 = <code>prompt</code>，蓝 = 已生成的 Token，橙 = 刚采样出的新 Token）：
+      </div>
+      <div id="s5-stream" class="gen-stream"></div>
+
+      <div style="margin-top:16px">
+        <div class="between">
+          <h3 id="s5-dist-title" style="margin:0">Next-Token Probability Distribution（随 Temperature / Top-k 实时变化）</h3>
+          <span id="s5-temp-hint" style="font-size:13px;color:var(--ink2)"></span>
+        </div>
+        <div id="s5-bars" class="prob-list" style="margin-top:10px"></div>
+      </div>
+
+      <div class="code-link">对应 m0-minillm/train.py：<code>next_id = torch.multinomial(probs, 1); idx = torch.cat([idx, next_id], dim=1)</code></div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 6 ==================== -->
+  <section id="s6">
+    <div class="eyebrow">CHECKPOINT · 3 题秒测</div>
+    <h2>检验一下：0→1 黑盒彻底看穿了吗？</h2>
+    <div class="card" id="s6-quiz"></div>
+  </section>
+</main>
+
+<script>
+// ==================== SECTION 0: FULL-PIPELINE OVERVIEW ANIMATION ====================
+(function(){
+  const svg = document.getElementById('ov-svg');
+  const narrEl = document.getElementById('ov-narr');
+  const pillEl = document.getElementById('ov-pill');
+  const titleEl = document.getElementById('ov-title');
+  const descEl = document.getElementById('ov-desc');
+  const shapeEl = document.getElementById('ov-shape');
+  const jumpEl = document.getElementById('ov-jump');
+  const dotsEl = document.getElementById('ov-dots');
+  const playBtn = document.getElementById('ov-play');
+  const infBtn = document.getElementById('ov-mode-inf');
+  const trnBtn = document.getElementById('ov-mode-trn');
+
+  const genSeq = ['小','女','孩'];
+  let mode = 'inference'; // 'inference' | 'training'
+  let frame = 0;
+  let round = 0;
+  let playing = true;
+  let timer = null;
+
+  const infFrames = [
+    {
+      label:'1. Input', node:'input', dir:'fwd', pill:'INPUT', cls:'',
+      title:'输入当前 Context Sequence',
+      desc: () => `把 Prompt + 已生成内容「从前，有一个${genSeq.slice(0, round).join('')}」整串送入模型。`,
+      shape: () => `String len = ${6 + round}`, jump:'#s1', pkt:[78, 138]
+    },
+    {
+      label:'2. Embedding', node:'emb', dir:'fwd', pill:'FORWARD', cls:'',
+      title:'Tokenizer + tok_emb + pos_emb',
+      desc: () => '查表转成 Token ID，抽出 Token Embedding 再加上 Positional Embedding，文字彻底变成浮点数 Tensor。',
+      shape: () => `Tensor (1, ${6 + round}, 256)`, jump:'#s1', pkt:[222, 138]
+    },
+    {
+      label:'3. Attention (4 Heads)', node:'attn', layer:1, dir:'fwd', pill:'LAYER 1/4', cls:'',
+      title:'RMSNorm → Multi-Head Self-Attention（4 Heads 并行）+ Residual',
+      desc: () => '4 个 Attention Head 同时并行看 Past Context（右上角由 Causal Mask 遮死），Concat + wo 融合后再走 Residual 加回主干。',
+      shape: () => `Q,K,V (1, 4, ${6 + round}, 64)`, jump:'#s2', pkt:[406, 138]
+    },
+    {
+      label:'4. SwiGLU FFN', node:'ffn', layer:1, dir:'fwd', pill:'LAYER 1/4', cls:'',
+      title:'RMSNorm → SwiGLU FFN + Residual',
+      desc: () => 'Attention 负责“跨 Token 收集线索”，紧接着 SwiGLU FFN 负责“每个 Token 内部做非线性特征消化”。',
+      shape: () => `Hidden (1, ${6 + round}, 682 → 256)`, jump:'#s1', pkt:[550, 138]
+    },
+    {
+      label:'5. Layers 2→4', node:'block', layer:4, dir:'fwd', pill:'LAYER 2→4/4', cls:'',
+      title:'同一结构堆叠执行 Layer 2 → Layer 3 → Layer 4',
+      desc: () => '数据在 4 层 Transformer Block 中反复经历“跨字交流 + 内部消化”，语义表征逐层加深（每层权重独立）。',
+      shape: () => `Tensor (1, ${6 + round}, 256)`, jump:'#s2', pkt:[475, 224]
+    },
+    {
+      label:'6. lm_head', node:'head', dir:'fwd', pill:'LOGITS', cls:'',
+      title:'Final RMSNorm + lm_head 映射到词表打分',
+      desc: () => '线性层把 256 维向量投影到整个 Vocab（2,882 个字），得到每个候选 Token 的原始 Logits。',
+      shape: () => `Logits (1, ${6 + round}, 2882)`, jump:'#s4', pkt:[708, 138]
+    },
+    {
+      label:'7. Sampling', node:'out', dir:'sample', pill:'SAMPLING', cls:'mode-sample',
+      title:'Softmax + Temperature / Top-k 采样 1 个 Next Token',
+      desc: () => `只取最后一个位置的概率分布，按 Temperature 和 Top-k 掷骰子抽中「${genSeq[round % genSeq.length]}」。`,
+      shape: () => `Next Token = 「${genSeq[round % genSeq.length]}」`, jump:'#s5', pkt:[870, 138]
+    },
+    {
+      label:'8. Loop Back', node:'loop', dir:'sample', pill:'AUTOREGRESSIVE LOOP', cls:'mode-sample',
+      title:'Autoregressive 闭环：把新 Token 拼回末尾，开始下一轮！',
+      desc: () => `「${genSeq[round % genSeq.length]}」飞回 Input 拼接成「从前，有一个${genSeq.slice(0, round+1).join('')}」，整台机器再跑一轮预测下一个字。`,
+      shape: () => `T: ${6 + round} → ${7 + round}`, jump:'#s5', pkt:[480, 294]
+    }
+  ];
+
+  const trnFrames = [
+    {
+      label:'1. Batch Input', node:'input', dir:'fwd', pill:'TRAIN BATCH', cls:'',
+      title:'输入 x =「从前，有一个」，Ground Truth y =「前，有一个小」',
+      desc: () => 'Training 时一次并行喂入 Batch=64 条片段；目标 y 就是输入 x 整体右移 1 位！',
+      shape: () => 'x, y: (64, 128)', jump:'#s3', pkt:[78, 138]
+    },
+    {
+      label:'2. Embedding', node:'emb', dir:'fwd', pill:'FORWARD', cls:'',
+      title:'tok_emb + pos_emb 并行查表',
+      desc: () => '所有 64×128 个 Token 同时转成 256 维向量，一次性送进 GPU 矩阵计算。',
+      shape: () => 'Tensor (64, 128, 256)', jump:'#s1', pkt:[222, 138]
+    },
+    {
+      label:'3. Attention + Mask', node:'attn', layer:1, dir:'fwd', pill:'FORWARD · BLOCKS', cls:'',
+      title:'4 个 Attention Head 并行 + Causal Mask 锁死未来',
+      desc: () => 'GPU 一次性并行算 128 个位置的 Attention，右上角 Causal Mask 设为 -inf 防止偷看 Ground Truth。',
+      shape: () => 'Scores (64, 4, 128, 128)', jump:'#s3', pkt:[406, 138]
+    },
+    {
+      label:'4. FFN × 4 Layers', node:'ffn', layer:4, dir:'fwd', pill:'FORWARD · 4 LAYERS', cls:'',
+      title:'经过 4 层 Transformer Block（Attention + SwiGLU FFN）',
+      desc: () => 'Forward Pass 期间同时把中间 Activations 暂存在显存里，留给等会儿 Backpropagation 算梯度用。',
+      shape: () => 'Tensor (64, 128, 256)', jump:'#s2', pkt:[550, 138]
+    },
+    {
+      label:'5. Logits', node:'head', dir:'fwd', pill:'LOGITS', cls:'',
+      title:'lm_head 给全部 128 个位置同时打出词表分数',
+      desc: () => '一次性算出 64×128 = 8,192 个位置各自的 Next-Token 预测分布。',
+      shape: () => 'Logits (64, 128, 2882)', jump:'#s4', pkt:[708, 138]
+    },
+    {
+      label:'6. Cross-Entropy', node:'out', dir:'back', pill:'LOSS', cls:'mode-back',
+      title:'对比 Ground Truth y，算出标量 Cross-Entropy Loss',
+      desc: () => '每个位置都算一次 -ln(p_correct) 再取平均，得到一个数字 Loss（越小说明猜得越准）。',
+      shape: () => 'Loss = scalar (e.g. 2.14)', jump:'#s4', pkt:[870, 138]
+    },
+    {
+      label:'7. Backprop (←)', node:'backflow', dir:'back', pill:'BACKPROPAGATION ←', cls:'mode-back',
+      title:'loss.backward()：梯度信号从右往左反向穿透每一层！',
+      desc: () => '链式法则把误差从 Loss 一路反推回 lm_head → Layer 4..1（FFN & Attention）→ Embedding，算出每个参数的 Gradient。',
+      shape: () => '∇W computed for all 3.22M params', jump:'#s4', pkt:[475, 294]
+    },
+    {
+      label:'8. AdamW Update', node:'update', dir:'update', pill:'OPTIMIZER STEP', cls:'mode-update',
+      title:'optimizer.step()：AdamW 按 Learning Rate 微调全部权重',
+      desc: () => '全模型所有参数（Embedding / Q,K,V,O / SwiGLU / lm_head）同步朝降低 Loss 的方向微调一小步，完成 1 个 Training Step！',
+      shape: () => 'W ← W - lr · AdamW(∇W)', jump:'#s4', pkt:[475, 138]
+    }
+  ];
+
+  function getFrames(){ return mode === 'inference' ? infFrames : trnFrames; }
+
+  function render(){
+    const frames = getFrames();
+    const f = frames[frame];
+    const isTrn = mode === 'training';
+    const isBack = f.dir === 'back';
+    const isUpd = f.dir === 'update';
+    const isSample = f.dir === 'sample';
+
+    // Update narration
+    narrEl.className = 'anim-narration ' + f.cls;
+    pillEl.className = 'stage-pill ' + (isBack?'back':isUpd?'update':isSample?'sample':'');
+    pillEl.textContent = f.pill;
+    titleEl.textContent = f.title;
+    descEl.textContent = f.desc();
+    shapeEl.textContent = f.shape();
+    jumpEl.setAttribute('href', f.jump);
+
+    // Update mode buttons
+    infBtn.className = !isTrn ? 'active' : '';
+    trnBtn.className = isTrn ? 'active' : '';
+    playBtn.textContent = playing ? '⏸ Pause' : '▶ Play';
+
+    // Step dots
+    dotsEl.innerHTML = frames.map((it, i) => {
+      const cls = i === frame ? (it.dir==='back' ? 'cur-back' : 'cur') : '';
+      return `<button class="step-dot ${cls}" data-f="${i}">${it.label}</button>`;
+    }).join('');
+    dotsEl.querySelectorAll('.step-dot').forEach(b => {
+      b.onclick = () => { frame = +b.dataset.f; playing = false; syncTimer(); render(); };
+    });
+
+    // Helper for box styles
+    const hi = (key) => {
+      if (isUpd && ['emb','attn','ffn','head'].includes(key)) return {stroke:'#1f8a5b', fill:'#e7f7ef', sw:2.5};
+      if (isBack && f.node === 'backflow' && ['emb','attn','ffn','head','out'].includes(key)) return {stroke:'#c93737', fill:'#fdecec', sw:2.2};
+      if (f.node === key) {
+        if (isBack) return {stroke:'#c93737', fill:'#fdecec', sw:2.8};
+        if (isSample) return {stroke:'#df5d38', fill:'#fff0ea', sw:2.8};
+        return {stroke:'#2574d8', fill:'#eaf3ff', sw:2.8};
+      }
+      return {stroke:'#d8cec0', fill:'#ffffff', sw:1.4};
+    };
+
+    const stIn = hi('input');
+    const stEmb = hi('emb');
+    const stBlk = f.node === 'block' ? {stroke:'#2574d8', fill:'#f3f8ff', sw:2.6}
+      : isUpd ? {stroke:'#1f8a5b', fill:'#f2fbf6', sw:2}
+      : isBack && f.node==='backflow' ? {stroke:'#c93737', fill:'#fff5f5', sw:2}
+      : {stroke:'#cbbda9', fill:'#faf6ef', sw:1.5};
+    const stAttn = hi('attn');
+    const stFfn = hi('ffn');
+    const stHead = hi('head');
+    const stOut = hi('out');
+
+    const curText = isTrn
+      ? '从前，有一个'
+      : '从前，有一个' + genSeq.slice(0, round).join('');
+    const nextChar = genSeq[round % genSeq.length];
+    const headsLit = f.node === 'attn' || f.node === 'block' || isUpd || (isBack && f.node === 'backflow');
+    const headFill = isUpd ? '#1f8a5b' : isBack ? '#c93737' : headsLit ? '#df5d38' : '#e8e0d4';
+    const headTxt = headsLit ? '#fff' : '#6b6158';
+    const layerLabel = f.layer ? `Layer ${f.layer} / 4` : '× 4 Layers';
+    const pktColor = isBack ? '#c93737' : isUpd ? '#1f8a5b' : isSample ? '#df5d38' : '#2574d8';
+    const loopActive = (!isTrn && f.node === 'loop');
+    const backActive = (isTrn && f.node === 'backflow');
+
+    svg.innerHTML = `
+      <defs>
+        <marker id="arr-fwd" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M0 1 L9 5 L0 9 Z" fill="#9c9186"/>
+        </marker>
+        <marker id="arr-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M0 1 L9 5 L0 9 Z" fill="#df5d38"/>
+        </marker>
+        <marker id="arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+          <path d="M0 1 L9 5 L0 9 Z" fill="#c93737"/>
+        </marker>
+      </defs>
+
+      <!-- Main forward wires -->
+      <line x1="138" y1="138" x2="162" y2="138" stroke="#b9aea0" stroke-width="2" marker-end="url(#arr-fwd)"/>
+      <line x1="286" y1="138" x2="328" y2="138" stroke="#b9aea0" stroke-width="2" marker-end="url(#arr-fwd)"/>
+      <line x1="474" y1="138" x2="496" y2="138" stroke="#b9aea0" stroke-width="2" marker-end="url(#arr-fwd)"/>
+      <line x1="612" y1="138" x2="646" y2="138" stroke="#b9aea0" stroke-width="2" marker-end="url(#arr-fwd)"/>
+      <line x1="766" y1="138" x2="796" y2="138" stroke="#b9aea0" stroke-width="2" marker-end="url(#arr-fwd)"/>
+
+      <!-- 1. Input Context -->
+      <g data-click-f="0" style="cursor:pointer">
+        <rect x="16" y="88" width="122" height="100" rx="12" fill="${stIn.fill}" stroke="${stIn.stroke}" stroke-width="${stIn.sw}"/>
+        <text x="77" y="112" text-anchor="middle" font-size="11" font-weight="700" fill="#6b6158" font-family="monospace">INPUT</text>
+        <text x="77" y="138" text-anchor="middle" font-size="13.5" font-weight="700" fill="#26211d">${curText}</text>
+        <text x="77" y="162" text-anchor="middle" font-size="10.5" fill="#8b8075" font-family="monospace">${isTrn ? 'Batch=64, T=128' : 'Prompt + Gen'}</text>
+      </g>
+
+      <!-- 2. Tokenizer + Embedding -->
+      <g data-click-f="1" style="cursor:pointer">
+        <rect x="166" y="88" width="120" height="100" rx="12" fill="${stEmb.fill}" stroke="${stEmb.stroke}" stroke-width="${stEmb.sw}"/>
+        <text x="226" y="112" text-anchor="middle" font-size="11" font-weight="700" fill="#6b6158" font-family="monospace">EMBEDDING</text>
+        <text x="226" y="135" text-anchor="middle" font-size="12.5" font-weight="700" fill="#26211d">tok_emb + pos</text>
+        <text x="226" y="158" text-anchor="middle" font-size="10.5" fill="#2574d8" font-family="monospace">(B, T, 256)</text>
+        ${isUpd ? '<text x="226" y="176" text-anchor="middle" font-size="10" font-weight="700" fill="#1f8a5b">✓ W updated</text>' : ''}
+      </g>
+
+      <!-- 3. Transformer Block Container (x4) -->
+      <g data-click-f="${isTrn?3:4}" style="cursor:pointer">
+        <rect x="314" y="34" width="312" height="206" rx="16" fill="${stBlk.fill}" stroke="${stBlk.stroke}" stroke-width="${stBlk.sw}" stroke-dasharray="6 4"/>
+        <text x="330" y="56" font-size="11.5" font-weight="700" fill="#6b6158" font-family="monospace">TRANSFORMER BLOCK</text>
+        <rect x="520" y="42" width="92" height="22" rx="11" fill="${f.layer?'#2574d8':'#e8e0d4'}"/>
+        <text x="566" y="57" text-anchor="middle" font-size="11" font-weight="700" fill="${f.layer?'#fff':'#5a5047'}" font-family="monospace">${layerLabel}</text>
+
+        <!-- Residual Skip Curves -->
+        <path d="M 326 138 Q 402 68 480 138" fill="none" stroke="#9c9186" stroke-width="1.4" stroke-dasharray="3 3"/>
+        <text x="403" y="84" text-anchor="middle" font-size="10" fill="#8d8277" font-family="monospace">+ Residual</text>
+        <path d="M 490 138 Q 554 68 616 138" fill="none" stroke="#9c9186" stroke-width="1.4" stroke-dasharray="3 3"/>
+        <text x="554" y="84" text-anchor="middle" font-size="10" fill="#8d8277" font-family="monospace">+ Residual</text>
+
+        <!-- Layer repeat arrow at bottom of block -->
+        <path d="M 596 206 C 596 232, 344 232, 344 206" fill="none" stroke="${f.node==='block'?'#2574d8':'#c5b9a8'}" stroke-width="${f.node==='block'?2.5:1.4}" marker-end="url(#arr-fwd)"/>
+        <text x="470" y="226" text-anchor="middle" font-size="10" font-weight="600" fill="${f.node==='block'?'#2574d8':'#8d8277'}" font-family="monospace">Repeat 4 Layers (independent weights)</text>
+      </g>
+
+      <!-- 3a. Multi-Head Self-Attention -->
+      <g data-click-f="2" style="cursor:pointer">
+        <rect x="330" y="94" width="144" height="104" rx="12" fill="${stAttn.fill}" stroke="${stAttn.stroke}" stroke-width="${stAttn.sw}"/>
+        <text x="402" y="114" text-anchor="middle" font-size="11" font-weight="700" fill="#26211d" font-family="monospace">RMSNorm + Attention</text>
+        <!-- 4 Parallel Heads! -->
+        <rect x="340" y="124" width="28" height="24" rx="5" fill="${headFill}"/><text x="354" y="140" text-anchor="middle" font-size="10" font-weight="700" fill="${headTxt}" font-family="monospace">H1</text>
+        <rect x="372" y="124" width="28" height="24" rx="5" fill="${headFill}"/><text x="386" y="140" text-anchor="middle" font-size="10" font-weight="700" fill="${headTxt}" font-family="monospace">H2</text>
+        <rect x="404" y="124" width="28" height="24" rx="5" fill="${headFill}"/><text x="418" y="140" text-anchor="middle" font-size="10" font-weight="700" fill="${headTxt}" font-family="monospace">H3</text>
+        <rect x="436" y="124" width="28" height="24" rx="5" fill="${headFill}"/><text x="450" y="140" text-anchor="middle" font-size="10" font-weight="700" fill="${headTxt}" font-family="monospace">H4</text>
+        <text x="402" y="166" text-anchor="middle" font-size="10" fill="#6b6158" font-family="monospace">4 Heads Parallel + Mask</text>
+        <text x="402" y="184" text-anchor="middle" font-size="10" font-weight="700" fill="${isUpd?'#1f8a5b':'#8d8277'}" font-family="monospace">${isUpd?'✓ Q,K,V,O updated':'Concat → wo'}</text>
+      </g>
+
+      <!-- 3b. SwiGLU FFN -->
+      <g data-click-f="3" style="cursor:pointer">
+        <rect x="498" y="94" width="114" height="104" rx="12" fill="${stFfn.fill}" stroke="${stFfn.stroke}" stroke-width="${stFfn.sw}"/>
+        <text x="555" y="116" text-anchor="middle" font-size="11" font-weight="700" fill="#26211d" font-family="monospace">RMSNorm</text>
+        <text x="555" y="138" text-anchor="middle" font-size="13" font-weight="700" fill="#26211d">SwiGLU FFN</text>
+        <text x="555" y="160" text-anchor="middle" font-size="10" fill="#6b6158" font-family="monospace">256→682→256</text>
+        <text x="555" y="182" text-anchor="middle" font-size="10" font-weight="700" fill="${isUpd?'#1f8a5b':'#8d8277'}" font-family="monospace">${isUpd?'✓ W1,W2,W3 upd':'Per-Token MLP'}</text>
+      </g>
+
+      <!-- 4. Final RMSNorm + lm_head -->
+      <g data-click-f="${isTrn?4:5}" style="cursor:pointer">
+        <rect x="650" y="88" width="116" height="100" rx="12" fill="${stHead.fill}" stroke="${stHead.stroke}" stroke-width="${stHead.sw}"/>
+        <text x="708" y="112" text-anchor="middle" font-size="11" font-weight="700" fill="#6b6158" font-family="monospace">LM HEAD</text>
+        <text x="708" y="135" text-anchor="middle" font-size="12.5" font-weight="700" fill="#26211d">Norm + Linear</text>
+        <text x="708" y="158" text-anchor="middle" font-size="10.5" fill="#2574d8" font-family="monospace">256 → 2,882</text>
+        ${isUpd ? '<text x="708" y="176" text-anchor="middle" font-size="10" font-weight="700" fill="#1f8a5b">✓ W updated</text>' : ''}
+      </g>
+
+      <!-- 5. Output: Sampling (Inference) OR Cross-Entropy Loss (Training) -->
+      <g data-click-f="${isTrn?5:6}" style="cursor:pointer">
+        <rect x="800" y="88" width="144" height="100" rx="12" fill="${stOut.fill}" stroke="${stOut.stroke}" stroke-width="${stOut.sw}"/>
+        <text x="872" y="112" text-anchor="middle" font-size="11" font-weight="700" fill="${isTrn?'#c93737':'#df5d38'}" font-family="monospace">${isTrn ? 'CROSS-ENTROPY' : 'SAMPLING'}</text>
+        <text x="872" y="137" text-anchor="middle" font-size="13" font-weight="700" fill="#26211d">${isTrn ? 'Loss = -ln(p)' : `Next: 「${nextChar}」`}</text>
+        <text x="872" y="160" text-anchor="middle" font-size="10.5" fill="#6b6158" font-family="monospace">${isTrn ? 'vs Target y (shift+1)' : 'Softmax + Temp/Top-k'}</text>
+      </g>
+
+      <!-- Bottom Return Path: Autoregressive Loop (Inference) OR Backprop Gradient Flow (Training) -->
+      ${!isTrn ? `
+        <path d="M 872 188 L 872 288 Q 872 296 862 296 L 87 296 Q 77 296 77 288 L 77 194"
+              fill="none" stroke="${loopActive ? '#df5d38' : '#e0d6c8'}" stroke-width="${loopActive ? 3 : 1.6}"
+              stroke-dasharray="${loopActive ? '8 4' : '4 4'}" marker-end="${loopActive ? 'url(#arr-acc)' : 'url(#arr-fwd)'}"/>
+        <rect x="352" y="282" width="256" height="26" rx="13" fill="${loopActive ? '#df5d38' : '#f5efe5'}" stroke="${loopActive ? '#df5d38' : '#e6ddd0'}"/>
+        <text x="480" y="299" text-anchor="middle" font-size="11.5" font-weight="700" fill="${loopActive ? '#fff' : '#6b6158'}" font-family="monospace">
+          Autoregressive Loop: append「${nextChar}」→ repeat
+        </text>
+      ` : `
+        <path d="M 872 188 L 872 288 Q 872 296 862 296 L 236 296 Q 226 296 226 288 L 226 194"
+              fill="none" stroke="${backActive ? '#c93737' : '#e4c8c8'}" stroke-width="${backActive ? 3 : 1.6}"
+              stroke-dasharray="${backActive ? '8 4' : '4 4'}" marker-end="${backActive ? 'url(#arr-red)' : 'url(#arr-fwd)'}"/>
+        <line x1="708" y1="296" x2="708" y2="194" stroke="${backActive ? '#c93737' : '#e4c8c8'}" stroke-width="${backActive ? 2.2 : 1.2}" marker-end="${backActive ? 'url(#arr-red)' : ''}"/>
+        <line x1="555" y1="296" x2="555" y2="204" stroke="${backActive ? '#c93737' : '#e4c8c8'}" stroke-width="${backActive ? 2.2 : 1.2}" marker-end="${backActive ? 'url(#arr-red)' : ''}"/>
+        <line x1="402" y1="296" x2="402" y2="204" stroke="${backActive ? '#c93737' : '#e4c8c8'}" stroke-width="${backActive ? 2.2 : 1.2}" marker-end="${backActive ? 'url(#arr-red)' : ''}"/>
+        <rect x="386" y="282" width="286" height="26" rx="13" fill="${backActive ? '#c93737' : '#fdecec'}" stroke="${backActive ? '#c93737' : '#ebb0b0'}"/>
+        <text x="529" y="299" text-anchor="middle" font-size="11.5" font-weight="700" fill="${backActive ? '#fff' : '#c93737'}" font-family="monospace">
+          ← Backpropagation: Gradient Flow (∇W)
+        </text>
+      `}
+
+      <!-- Animated Active Pulse Beacon -->
+      <circle class="pulse-ring" cx="${f.pkt[0]}" cy="${f.pkt[1]}" r="8" fill="none" stroke="${pktColor}" stroke-width="2.5"/>
+      <circle cx="${f.pkt[0]}" cy="${f.pkt[1]}" r="6.5" fill="${pktColor}" stroke="#fff" stroke-width="2"/>
+    `;
+
+    svg.querySelectorAll('[data-click-f]').forEach(g => {
+      g.onclick = () => {
+        frame = Math.min(+g.dataset.clickF, frames.length - 1);
+        playing = false;
+        syncTimer();
+        render();
+      };
+    });
+  }
+
+  function advance(delta){
+    const frames = getFrames();
+    const next = frame + delta;
+    if (next >= frames.length) {
+      frame = 0;
+      if (mode === 'inference') round = (round + 1) % (genSeq.length + 1);
+    } else if (next < 0) {
+      frame = frames.length - 1;
+    } else {
+      frame = next;
+    }
+    render();
+  }
+
+  function syncTimer(){
+    if (timer) { clearInterval(timer); timer = null; }
+    if (playing) timer = setInterval(() => advance(1), 1900);
+  }
+
+  playBtn.onclick = () => { playing = !playing; syncTimer(); render(); };
+  document.getElementById('ov-prev').onclick = () => { playing = false; syncTimer(); advance(-1); };
+  document.getElementById('ov-next').onclick = () => { playing = false; syncTimer(); advance(1); };
+  infBtn.onclick = () => { mode = 'inference'; frame = 0; round = 0; render(); };
+  trnBtn.onclick = () => { mode = 'training'; frame = 0; render(); };
+
+  render();
+  syncTimer();
+})();
+
+// ==================== SECTION 1: TOKEN & VECTOR ====================
+(function(){
+  const input = document.getElementById('s1-input');
+  const posToggle = document.getElementById('s1-pos-toggle');
+  const tokensEl = document.getElementById('s1-tokens');
+  const titleEl = document.getElementById('s1-vec-title');
+  const noteEl = document.getElementById('s1-vec-note');
+  const tokVecEl = document.getElementById('s1-tok-vec');
+  const posVecEl = document.getElementById('s1-pos-vec');
+  const sumVecEl = document.getElementById('s1-sum-vec');
+  let selectedIdx = 0;
+
+  function hashSeed(n){
+    let x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+    return (x - Math.floor(x)) * 2 - 1;
+  }
+  function getCharId(ch){
+    const code = ch.codePointAt(0);
+    return (code * 37) % 2882;
+  }
+  function getTokVec(ch){
+    const id = getCharId(ch);
+    return Array.from({length:8}, (_,d) => +(hashSeed(id * 13 + d + 1) * 0.9).toFixed(2));
+  }
+  function getPosVec(pos){
+    return Array.from({length:8}, (_,d) => +(Math.sin((pos + 1) / Math.pow(3, d/4) + d) * 0.45).toFixed(2));
+  }
+  function cellColor(v){
+    const t = Math.min(1, Math.abs(v) / 1.2);
+    if (v >= 0) return `background:rgba(223,93,56,${(0.12 + t*0.58).toFixed(2)});color:${t>0.55?'#fff':'#4a1d10'}`;
+    return `background:rgba(37,116,216,${(0.12 + t*0.58).toFixed(2)});color:${t>0.55?'#fff':'#10305a'}`;
+  }
+  function renderVec(el, arr){
+    el.innerHTML = arr.map(v => `<div class="vcell" style="${cellColor(v)}">${v>=0?'+':''}${v.toFixed(2)}</div>`).join('');
+  }
+
+  function render(){
+    const chars = Array.from(input.value || '从');
+    if (selectedIdx >= chars.length) selectedIdx = chars.length - 1;
+    tokensEl.innerHTML = chars.map((ch, i) => `
+      <div class="tok-box ${i===selectedIdx?'sel':''}" data-i="${i}">
+        <div class="tok-char">${ch === ' ' ? '␣' : ch}</div>
+        <div class="tok-id">id:${getCharId(ch)}</div>
+        <div class="tok-pos">pos:${i}</div>
+      </div>
+    `).join('');
+    tokensEl.querySelectorAll('.tok-box').forEach(el => {
+      el.onclick = () => { selectedIdx = +el.dataset.i; render(); };
+    });
+
+    const ch = chars[selectedIdx];
+    const tv = getTokVec(ch);
+    const usePos = posToggle.checked;
+    const pv = usePos ? getPosVec(selectedIdx) : Array(8).fill(0);
+    const sv = tv.map((v,i) => +(v + pv[i]).toFixed(2));
+
+    titleEl.textContent = `Token：「${ch===' '?'space':ch}」（id=${getCharId(ch)}, pos=${selectedIdx}）`;
+    const dupPos = chars.map((c,i)=>c===ch?i:-1).filter(i=>i>=0);
+    if (dupPos.length > 1) {
+      noteEl.textContent = usePos
+        ? `「${ch}」出现在 pos ${dupPos.join(' 和 ')}：Token Embedding 相同，加上 pos_emb 后结果不同！`
+        : `关掉 pos_emb 后，pos ${dupPos.join(' 和 ')} 的「${ch}」向量完全相同，模型分不清顺序！`;
+    } else {
+      noteEl.textContent = '红=正值，蓝=负值（点「同字不同位」观察 Positional Embedding 的作用）';
+    }
+    renderVec(tokVecEl, tv);
+    renderVec(posVecEl, pv);
+    renderVec(sumVecEl, sv);
+  }
+
+  input.oninput = render;
+  posToggle.onchange = render;
+  document.querySelectorAll('[data-s1-preset]').forEach(btn => {
+    btn.onclick = () => { input.value = btn.dataset.s1Preset; selectedIdx = 0; render(); };
+  });
+  render();
+})();
+
+// ==================== SECTION 2: ATTENTION ====================
+(function(){
+  const sentences = [
+    {
+      tokens: ['从前','，','有','一只','小狗','，','它','很','喜欢','跑'],
+      defaultSel: 6,
+      heads: [
+        {
+          hint: 'Head 1（指代/主角头）：遇到代词「它」或动作「喜欢/跑」时，强力回头锁定主角「小狗」。',
+          // Custom strong links [from, to, boost]
+          boosts: [[6,4,3.8],[7,6,1.6],[7,4,1.6],[8,4,2.0],[8,6,2.2],[9,4,2.6],[9,8,1.8],[4,3,2.2]]
+        },
+        {
+          hint: 'Head 2（局部搭配头）：主要关注紧挨着的前 1~2 个词，负责把相邻词拼成流畅短语。',
+          local: true
+        },
+        {
+          hint: 'Head 3（动作-语义头）：动词「跑」「喜欢」回头寻找开场语境与核心动词，连接整句情绪。',
+          boosts: [[9,8,3.2],[9,4,1.5],[8,7,2.4],[6,2,1.6],[5,1,2.0],[4,0,1.5]]
+        }
+      ]
+    },
+    {
+      tokens: ['莉莉','问','妈妈','：','我','可以','去','公园','吗','？','她','笑了'],
+      defaultSel: 10,
+      heads: [
+        {
+          hint: 'Head 1（主角/说话人头）：「我」指向提问者「莉莉」，末尾「她」强力回看「妈妈」与「莉莉」。',
+          boosts: [[4,0,3.6],[10,2,3.4],[10,0,1.8],[11,10,2.5],[11,2,2.2],[2,1,2.0]]
+        },
+        {
+          hint: 'Head 2（局部搭配头）：盯着紧邻前 1~2 个词，确保「可以→去→公园→吗→？」句法连贯。',
+          local: true
+        },
+        {
+          hint: 'Head 3（标点/问答呼应头）：「？」强力回看「问」「吗」，「笑了」回看整句对话「公园」。',
+          boosts: [[9,1,3.2],[9,8,2.6],[8,5,2.2],[11,7,1.8],[11,1,1.6],[3,1,2.8]]
+        }
+      ]
+    },
+    {
+      tokens: ['小猫','看到','一条','鲜鱼','，','立刻','冲过去','吃'],
+      defaultSel: 7,
+      heads: [
+        {
+          hint: 'Head 1（主角头）：后面的动作「冲过去」「吃」持续回头盯住动作发出者「小猫」。',
+          boosts: [[7,0,3.0],[7,3,2.2],[6,0,2.8],[5,0,1.6],[1,0,2.4]]
+        },
+        {
+          hint: 'Head 2（局部搭配头）：关注相邻搭配，「一条→鲜鱼」「立刻→冲过去」。',
+          local: true
+        },
+        {
+          hint: 'Head 3（动宾锁定头）：「吃」最关注吃什么（「鲜鱼」），「看到」也和「鲜鱼」强连接。',
+          boosts: [[7,3,3.8],[7,6,1.6],[6,3,2.6],[3,1,2.2],[3,2,2.0]]
+        }
+      ]
+    }
+  ];
+
+  let sentIdx = 0, headIdx = 0, selTok = sentences[0].defaultSel;
+  const svgEl = document.getElementById('s2-svg');
+  const tokEl = document.getElementById('s2-tokens');
+  const hintEl = document.getElementById('s2-head-hint');
+  const expEl = document.getElementById('s2-explain');
+  const barsEl = document.getElementById('s2-bars');
+  const matEl = document.getElementById('s2-matrix');
+
+  function computeMatrix(sent, head){
+    const n = sent.tokens.length;
+    const mat = [];
+    for (let i = 0; i < n; i++){
+      const scores = [];
+      for (let j = 0; j <= i; j++){
+        let s = head.local ? (j === i - 1 ? 2.8 : j === i ? 1.4 : j === i - 2 ? 1.0 : -0.6) : (j === i ? 0.6 : -0.2 - (i - j)*0.08);
+        if (head.boosts) {
+          for (const [f, t, b] of head.boosts) {
+            if (f === i && t === j) s += b;
+          }
+        }
+        scores.push(s);
+      }
+      const m = Math.max(...scores);
+      const exps = scores.map(v => Math.exp(v - m));
+      const sum = exps.reduce((a,b) => a+b, 0);
+      const row = exps.map(v => v / sum);
+      while (row.length < n) row.push(0);
+      mat.push(row);
+    }
+    return mat;
+  }
+
+  function render(){
+    const sent = sentences[sentIdx];
+    const head = sent.heads[headIdx];
+    const n = sent.tokens.length;
+    if (selTok >= n) selTok = n - 1;
+    const mat = computeMatrix(sent, head);
+    const weights = mat[selTok];
+
+    hintEl.textContent = head.hint;
+
+    // Tokens row
+    const maxJ = weights.slice(0, selTok + 1).reduce((best, v, j, arr) => v > arr[best] ? j : best, 0);
+    tokEl.innerHTML = sent.tokens.map((t, j) => {
+      const cls = j === selTok ? 'sel' : j > selTok ? 'future' : j === maxJ ? 'target-hi' : '';
+      const pct = j <= selTok ? `${Math.round(weights[j]*100)}%` : '未来';
+      return `<button class="at-btn ${cls}" data-j="${j}">${t}<small>${pct}</small></button>`;
+    }).join('');
+    tokEl.querySelectorAll('.at-btn').forEach(b => {
+      b.onclick = () => { selTok = +b.dataset.j; render(); };
+    });
+
+    // SVG arcs
+    const W = 900, H = 148;
+    const xOf = j => (j + 0.5) * (W / n);
+    let paths = '';
+    const x1 = xOf(selTok);
+    for (let j = 0; j <= selTok; j++){
+      const w = weights[j];
+      if (w < 0.02) continue;
+      const x0 = xOf(j);
+      const isTop = j === maxJ;
+      const color = isTop ? '#df5d38' : '#2574d8';
+      const strokeW = Math.max(1.5, w * 13);
+      const opacity = Math.max(0.18, Math.min(0.95, w * 1.45));
+      if (j === selTok) {
+        paths += `<path d="M ${x1-10} ${H} C ${x1-22} ${H-54}, ${x1+22} ${H-54}, ${x1+10} ${H}" fill="none" stroke="${color}" stroke-width="${strokeW.toFixed(1)}" stroke-opacity="${opacity.toFixed(2)}" stroke-linecap="round"/>`;
+      } else {
+        const dist = Math.abs(x1 - x0);
+        const h = Math.min(H - 16, 36 + dist * 0.24);
+        const mx = (x0 + x1) / 2;
+        paths += `<path d="M ${x1} ${H} Q ${mx} ${H - h} ${x0} ${H}" fill="none" stroke="${color}" stroke-width="${strokeW.toFixed(1)}" stroke-opacity="${opacity.toFixed(2)}" stroke-linecap="round"/>`;
+      }
+    }
+    svgEl.innerHTML = paths;
+
+    // Weight bars
+    expEl.innerHTML = `当前站在 <code>${sent.tokens[selTok]}</code>（第 ${selTok+1} 位），它最重点吸收的是 <strong style="color:var(--accent)">「${sent.tokens[maxJ]}」（${Math.round(weights[maxJ]*100)}%）</strong> 的信息：`;
+    const items = [];
+    for (let j = 0; j <= selTok; j++) items.push({tok: sent.tokens[j], w: weights[j], j});
+    items.sort((a,b) => b.w - a.w);
+    barsEl.innerHTML = items.slice(0, 6).map((it, idx) => `
+      <div class="wbar ${idx===0?'top':''}">
+        <div>${it.tok}</div>
+        <div class="wbar-track"><div class="wbar-fill" style="width:${(it.w*100).toFixed(1)}%"></div></div>
+        <div style="text-align:right">${Math.round(it.w*100)}%</div>
+      </div>
+    `).join('');
+
+    // Heatmap table
+    let tbl = '<table class="heat-table"><thead><tr><th></th>' + sent.tokens.map(t=>`<th>${t.slice(0,2)}</th>`).join('') + '</tr></thead><tbody>';
+    for (let i = 0; i < n; i++){
+      tbl += `<tr class="${i===selTok?'active-row':''}" data-r="${i}" style="cursor:pointer"><th>${sent.tokens[i].slice(0,2)}</th>`;
+      for (let j = 0; j < n; j++){
+        if (j > i) {
+          tbl += `<td style="background:#f1ece4;color:#ccc">·</td>`;
+        } else {
+          const w = mat[i][j];
+          const bg = i === selTok
+            ? `rgba(223,93,56,${(0.08 + w*0.85).toFixed(2)})`
+            : `rgba(37,116,216,${(0.06 + w*0.82).toFixed(2)})`;
+          const fg = w > 0.48 ? '#fff' : '#3a322c';
+          tbl += `<td class="heat-cell" style="background:${bg};color:${fg}">${Math.round(w*100)}</td>`;
+        }
+      }
+      tbl += '</tr>';
+    }
+    tbl += '</tbody></table>';
+    matEl.innerHTML = tbl;
+    matEl.querySelectorAll('tbody tr').forEach(tr => {
+      tr.onclick = () => { selTok = +tr.dataset.r; render(); };
+    });
+  }
+
+  document.querySelectorAll('[data-s2-sent]').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('[data-s2-sent]').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      sentIdx = +btn.dataset.s2Sent;
+      selTok = sentences[sentIdx].defaultSel;
+      render();
+    };
+  });
+  document.querySelectorAll('[data-s2-head]').forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll('[data-s2-head]').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      headIdx = +btn.dataset.s2Head;
+      render();
+    };
+  });
+  render();
+})();
+
+// ==================== SECTION 3: CAUSAL MASK ====================
+(function(){
+  const toks = ['从','前','，','有','一','个'];
+  const gridEl = document.getElementById('s3-grid');
+  const outEl = document.getElementById('s3-outcome');
+  const btnOn = document.getElementById('s3-on');
+  const btnOff = document.getElementById('s3-off');
+  let maskOn = true;
+
+  function render(){
+    btnOn.className = maskOn ? 'primary' : '';
+    btnOff.className = maskOn ? '' : 'danger';
+
+    let html = '<table class="mask-grid"><thead><tr><th>当前 \\ 看到</th>' + toks.map(t=>`<th>${t}</th>`).join('') + '</tr></thead><tbody>';
+    for (let i = 0; i < toks.length; i++){
+      html += `<tr><th>${toks[i]}</th>`;
+      for (let j = 0; j < toks.length; j++){
+        if (j <= i) {
+          html += `<td class="cell-allowed">可见</td>`;
+        } else if (maskOn) {
+          html += `<td class="cell-masked">-∞ → 0</td>`;
+        } else {
+          html += `<td class="cell-cheat">偷看!</td>`;
+        }
+      }
+      html += '</tr>';
+    }
+    html += '</tbody></table>';
+    gridEl.innerHTML = html;
+
+    if (maskOn) {
+      outEl.className = 'outcome-box ok';
+      outEl.innerHTML = `
+        <div style="font-weight:700;color:var(--green);font-size:16px">✅ 正常训练：只能看 Past Context 预测 Next Token</div>
+        <p style="font-size:14px;margin:8px 0">读到「有」时，后面的「一」「个」被 Mask 成 <code>-inf</code>，经 <code>Softmax</code> 后权重变成 <strong>0</strong>。模型只能老实从前文总结规律来猜下一个 Token。</p>
+        <div class="sample-mono">
+          <div><b>train_loss：</b>4.60 → 1.02（稳步学到语言规律）</div>
+          <div style="margin-top:6px"><b>Inference 生成：</b>Once upon a time, there was a friendly dog named Max.</div>
+        </div>
+      `;
+    } else {
+      outEl.className = 'outcome-box bad';
+      outEl.innerHTML = `
+        <div style="font-weight:700;color:var(--red);font-size:16px">❌ Data Leakage：训练看似满分，Inference 直接崩溃！</div>
+        <p style="font-size:14px;margin:8px 0">右上角没加 Mask！读到「有」时，Self-Attention 直接偷看到后面的「一」，抄答案就能拿接近 0 的 Loss，根本不学预测。</p>
+        <div class="sample-mono">
+          <div><b>train_loss：</b>4.60 → 0.01（假象满分，其实是抄答案！）</div>
+          <div style="margin-top:6px"><b>Inference 生成：</b>Once upon a time, eeeeee...（真正生成时未来还不存在，没得抄就废了）</div>
+        </div>
+      `;
+    }
+  }
+
+  btnOn.onclick = () => { maskOn = true; render(); };
+  btnOff.onclick = () => { maskOn = false; render(); };
+  render();
+})();
+
+// ==================== SECTION 4: LOSS & BACKPROP ====================
+(function(){
+  const cands = [
+    {ch:'小', gt:true},
+    {ch:'大', gt:false},
+    {ch:'风', gt:false},
+    {ch:'苹', gt:false},
+    {ch:'桌', gt:false},
+    {ch:'他', gt:false}
+  ];
+  const initLogits = [-0.2, 0.4, 0.1, 0.3, -0.1, 0.2];
+  let logits = [...initLogits];
+  let step = 0;
+  let lastGrads = null;
+  let history = [];
+
+  const lrInput = document.getElementById('s4-lr');
+  const lrVal = document.getElementById('s4-lr-val');
+  const stepNumEl = document.getElementById('s4-step-num');
+  const lossEl = document.getElementById('s4-loss');
+  const pplEl = document.getElementById('s4-ppl');
+  const probsEl = document.getElementById('s4-probs');
+  const statusEl = document.getElementById('s4-status');
+  const chartEl = document.getElementById('s4-chart');
+
+  function softmax(arr){
+    const m = Math.max(...arr);
+    const exps = arr.map(v => Math.exp(v - m));
+    const s = exps.reduce((a,b) => a+b, 0);
+    return exps.map(v => v / s);
+  }
+  function calcLoss(ps){
+    return -Math.log(Math.max(ps[0], 1e-12));
+  }
+
+  function doStep(){
+    const lr = parseFloat(lrInput.value);
+    const ps = softmax(logits);
+    // Gradient of CE loss w.r.t logits: dL/dz_i = p_i - y_i
+    // Update: z_i <- z_i - lr * (p_i - y_i)
+    // Add realistic instability when lr is huge (> 3.2) to demonstrate gradient explosion/overshoot
+    const grads = ps.map((p, i) => p - (i === 0 ? 1 : 0));
+    lastGrads = grads;
+    logits = logits.map((z, i) => {
+      let delta = -lr * grads[i];
+      if (lr > 3.2) {
+        // Overshoot oscillation in deep networks
+        const swing = (step % 2 === 0 ? 1 : -1) * (lr - 3.0) * (i === 0 ? -0.95 : 0.45);
+        delta += swing;
+      }
+      return Math.max(-12, Math.min(12, z + delta));
+    });
+    step += 1;
+    history.push(calcLoss(softmax(logits)));
+    if (history.length > 30) history.shift();
+  }
+
+  function renderChart(){
+    const W = 420, H = 200, padL = 38, padR = 16, padT = 18, padB = 28;
+    const maxL = Math.max(3.0, ...history) * 1.08;
+    const xs = history.map((_, i) => padL + (i / Math.max(1, history.length - 1)) * (W - padL - padR));
+    const ys = history.map(v => padT + (1 - Math.min(v, maxL)/maxL) * (H - padT - padB));
+    const d = xs.map((x, i) => `${i===0?'M':'L'} ${x.toFixed(1)} ${ys[i].toFixed(1)}`).join(' ');
+    const grid = [0, maxL/2, maxL].map(v => {
+      const y = padT + (1 - v/maxL) * (H - padT - padB);
+      return `<line x1="${padL}" y1="${y}" x2="${W-padR}" y2="${y}" stroke="#eee6da"/><text x="${padL-6}" y="${y+4}" text-anchor="end" font-size="11" fill="#8d8277" font-family="monospace">${v.toFixed(1)}</text>`;
+    }).join('');
+    const dots = xs.map((x,i)=>`<circle cx="${x.toFixed(1)}" cy="${ys[i].toFixed(1)}" r="${i===xs.length-1?4.5:2.5}" fill="#df5d38"/>`).join('');
+    chartEl.innerHTML = `
+      ${grid}
+      <path d="${d}" fill="none" stroke="#df5d38" stroke-width="2.5" stroke-linejoin="round"/>
+      ${dots}
+      <text x="${W/2}" y="${H-6}" text-anchor="middle" font-size="11" fill="#8d8277">最近训练步数（当前 Step ${step}）</text>
+    `;
+  }
+
+  function render(){
+    const ps = softmax(logits);
+    const loss = calcLoss(ps);
+    const ppl = Math.exp(loss);
+    stepNumEl.textContent = step;
+    lossEl.textContent = loss.toFixed(3);
+    pplEl.textContent = ppl.toFixed(2);
+    lrVal.textContent = parseFloat(lrInput.value).toFixed(2);
+
+    probsEl.innerHTML = cands.map((c, i) => {
+      const pct = ps[i] * 100;
+      const gTag = lastGrads
+        ? (i === 0
+            ? `<span class="grad-pill grad-up">推高 +${(-lastGrads[i]).toFixed(2)}</span>`
+            : `<span class="grad-pill grad-dn">压低 ${(-lastGrads[i]).toFixed(2)}</span>`)
+        : '';
+      return `
+        <div class="p-row">
+          <div class="p-tok">「${c.ch}」${c.gt?'<span class="tag-gt">真</span>':''}</div>
+          <div class="p-track"><div class="p-fill" style="width:${pct.toFixed(1)}%;background:${c.gt?'var(--green)':'var(--blue)'}"></div></div>
+          <div class="p-meta">${pct.toFixed(1)}%${gTag}</div>
+        </div>
+      `;
+    }).join('');
+
+    const lr = parseFloat(lrInput.value);
+    if (step === 0) {
+      statusEl.textContent = 'Step 0：刚随机初始化，对 6 个候选几乎瞎猜。点「Run 1 Step」看看 Backprop 如何推动权重！';
+    } else if (lr > 3.2) {
+      statusEl.innerHTML = '<strong style="color:var(--red)">⚠️ Learning Rate 过大（lr > 3.2）！</strong>步子迈太猛直接 overshoot，Loss 开始剧烈震荡甚至发散——把 lr 调回 0.5 试试。';
+    } else if (ps[0] > 0.85) {
+      statusEl.innerHTML = '<strong style="color:var(--green)">✅ 收敛漂亮！</strong>「小」的概率已拉到 85% 以上，Cross-Entropy Loss 逼近 0。';
+    } else {
+      statusEl.textContent = `每一步 Backpropagation 都在做同一件事：拉高 Ground Truth「小」的 logit，压低其他错误候选的 logit。`;
+    }
+    renderChart();
+  }
+
+  function reset(){
+    logits = [...initLogits];
+    step = 0;
+    lastGrads = null;
+    history = [calcLoss(softmax(logits))];
+    render();
+  }
+
+  lrInput.oninput = render;
+  document.getElementById('s4-step').onclick = () => { doStep(); render(); };
+  document.getElementById('s4-step5').onclick = () => { for(let k=0;k<5;k++) doStep(); render(); };
+  document.getElementById('s4-reset').onclick = reset;
+  reset();
+
+  // Overfitting mini-explorer
+  const ovSlider = document.getElementById('s4-ov-slider');
+  const ovStep = document.getElementById('s4-ov-step');
+  const ovChart = document.getElementById('s4-ov-chart');
+  const ovDesc = document.getElementById('s4-ov-desc');
+
+  function trainCurve(s){ return 0.35 + 4.15 * Math.exp(-s / 620); }
+  function valCurve(s){
+    const base = 0.98 + 3.52 * Math.exp(-s / 580);
+    const overfit = s > 1500 ? Math.pow((s - 1500) / 1400, 1.85) * 0.95 : 0;
+    return base + overfit;
+  }
+
+  function renderOv(){
+    const s = +ovSlider.value;
+    ovStep.textContent = s;
+    const W = 460, H = 175, pL = 36, pR = 16, pT = 16, pB = 26;
+    const steps = [];
+    for (let x = 0; x <= 4000; x += 100) steps.push(x);
+    const xOf = v => pL + (v / 4000) * (W - pL - pR);
+    const yOf = l => pT + (1 - Math.min(l, 4.8) / 4.8) * (H - pT - pB);
+    const dTr = steps.map((v,i)=>`${i===0?'M':'L'} ${xOf(v).toFixed(1)} ${yOf(trainCurve(v)).toFixed(1)}`).join(' ');
+    const dVa = steps.map((v,i)=>`${i===0?'M':'L'} ${xOf(v).toFixed(1)} ${yOf(valCurve(v)).toFixed(1)}`).join(' ');
+    const cx = xOf(s);
+    const tr = trainCurve(s), va = valCurve(s);
+
+    ovChart.innerHTML = `
+      <rect x="${xOf(1600)}" y="${pT}" width="${xOf(4000)-xOf(1600)}" height="${H-pT-pB}" fill="#fdecec" opacity=".55"/>
+      <text x="${xOf(2800)}" y="${pT+14}" text-anchor="middle" font-size="11" fill="#c93737">Overfitting Zone（开始死记硬背）</text>
+      <path d="${dTr}" fill="none" stroke="#2574d8" stroke-width="2.5"/>
+      <path d="${dVa}" fill="none" stroke="#df5d38" stroke-width="2.5"/>
+      <line x1="${cx}" y1="${pT}" x2="${cx}" y2="${H-pB}" stroke="#26211d" stroke-dasharray="4 3"/>
+      <circle cx="${cx}" cy="${yOf(tr)}" r="4.5" fill="#2574d8"/>
+      <circle cx="${cx}" cy="${yOf(va)}" r="4.5" fill="#df5d38"/>
+      <text x="${pL+4}" y="${H-6}" font-size="11" fill="#2574d8">● train_loss=${tr.toFixed(2)}</text>
+      <text x="${pL+135}" y="${H-6}" font-size="11" fill="#df5d38">● val_loss=${va.toFixed(2)}</text>
+    `;
+
+    if (s < 400) {
+      ovDesc.className = 'outcome-box';
+      ovDesc.innerHTML = `<b>Underfitting（刚起步）</b><p style="font-size:13.5px;margin:6px 0 0">Train Set 和 Validation Set 的 Loss 都很高，连基本模式还没学到，继续训！</p>`;
+    } else if (s <= 1700) {
+      ovDesc.className = 'outcome-box ok';
+      ovDesc.innerHTML = `<b style="color:var(--green)">✅ Good Generalization（黄金泛化区）</b><p style="font-size:13.5px;margin:6px 0 0"><code>train_loss</code> 和 <code>val_loss</code> 同步下降，说明模型学到的是通用规律，面对没见过的新故事也越来越稳。</p>`;
+    } else {
+      ovDesc.className = 'outcome-box bad';
+      ovDesc.innerHTML = `<b style="color:var(--red)">⚠️ Overfitting 警报！</b><p style="font-size:13.5px;margin:6px 0 0"><code>train_loss</code> 还在跌（${tr.toFixed(2)}），但 <code>val_loss</code> 反而反弹到 ${va.toFixed(2)}——模型开始死记硬背 Train Set，泛化能力变差，该 Early Stopping 或加数据了！</p>`;
+    }
+  }
+  ovSlider.oninput = renderOv;
+  renderOv();
+})();
+
+// ==================== SECTION 5: AUTOREGRESSIVE SAMPLER ====================
+(function(){
+  const promptToks = ['从','前','，','有','一','个'];
+  // Rich branching logit table for realistic, fun interactive Chinese story generation
+  const nextTable = [
+    // step 0 after "从前，有一个"
+    [{t:'小',l:3.4},{t:'善',l:2.4},{t:'可',l:2.1},{t:'勇',l:1.8},{t:'胖',l:1.4},{t:'怪',l:0.6},{t:'桌',l:-0.8}],
+    // step 1
+    [{t:'女',l:3.1},{t:'男',l:2.9},{t:'兔',l:2.5},{t:'猫',l:2.2},{t:'狗',l:1.9},{t:'龙',l:1.1},{t:'灯',l:-0.5}],
+    // step 2
+    [{t:'孩',l:3.2},{t:'子',l:2.8},{t:'咪',l:2.2},{t:'，',l:1.7},{t:'叫',l:1.4},{t:'王',l:0.8},{t:'砖',l:-0.9}],
+    // step 3
+    [{t:'，',l:3.6},{t:'叫',l:2.4},{t:'住',l:1.8},{t:'喜',l:1.5},{t:'很',l:1.2},{t:'在',l:0.7},{t:'飞',l:-0.4}],
+    // step 4
+    [{t:'名',l:3.0},{t:'她',l:2.8},{t:'他',l:2.7},{t:'它',l:2.3},{t:'每',l:1.6},{t:'忽',l:0.9},{t:'电',l:-0.7}],
+    // step 5
+    [{t:'叫',l:3.1},{t:'喜',l:2.7},{t:'爱',l:2.3},{t:'去',l:1.9},{t:'想',l:1.5},{t:'看',l:1.1},{t:'鞋',l:-0.8}],
+    // step 6
+    [{t:'莉',l:3.0},{t:'欢',l:2.9},{t:'玩',l:2.2},{t:'公',l:1.8},{t:'森',l:1.4},{t:'吃',l:1.1},{t:'锅',l:-0.9}],
+    // step 7
+    [{t:'莉',l:3.1},{t:'画',l:2.6},{t:'园',l:2.3},{t:'林',l:2.0},{t:'糖',l:1.6},{t:'唱',l:1.2},{t:'云',l:0.4}],
+    // step 8
+    [{t:'。',l:3.5},{t:'画',l:2.4},{t:'玩',l:2.1},{t:'歌',l:1.7},{t:'果',l:1.4},{t:'！',l:1.1},{t:'呢',l:-0.3}],
+    // step 9
+    [{t:'<|endoftext|>',l:3.4},{t:'有',l:2.5},{t:'她',l:2.0},{t:'一',l:1.6},{t:'后',l:1.1},{t:'大',l:0.5},{t:'哇',l:-0.6}]
+  ];
+
+  let generated = [];
+  let finished = false;
+  let timer = null;
+
+  const tempEl = document.getElementById('s5-temp');
+  const tempVal = document.getElementById('s5-temp-val');
+  const topkEl = document.getElementById('s5-topk');
+  const topkVal = document.getElementById('s5-topk-val');
+  const streamEl = document.getElementById('s5-stream');
+  const barsEl = document.getElementById('s5-bars');
+  const hintEl = document.getElementById('s5-temp-hint');
+  const titleEl = document.getElementById('s5-dist-title');
+
+  function getDistribution(){
+    const idx = Math.min(generated.length, nextTable.length - 1);
+    const items = nextTable[idx];
+    const T = parseFloat(tempEl.value);
+    const K = parseInt(topkEl.value, 10);
+    // Apply top-k mask on logits sorted descending (already sorted)
+    const scaled = items.map((it, i) => i < K ? it.l / T : -Infinity);
+    const m = Math.max(...scaled);
+    const exps = scaled.map(v => v === -Infinity ? 0 : Math.exp(v - m));
+    const sum = exps.reduce((a,b) => a+b, 0);
+    return items.map((it, i) => ({
+      t: it.t,
+      logit: it.l,
+      kept: i < K,
+      p: exps[i] / sum
+    }));
+  }
+
+  function render(){
+    const T = parseFloat(tempEl.value);
+    const K = parseInt(topkEl.value, 10);
+    tempVal.textContent = T.toFixed(2);
+    topkVal.textContent = K;
+
+    if (T <= 0.3) hintEl.textContent = '低 Temperature：几乎锁定 Top-1，稳但容易复读';
+    else if (T <= 1.0) hintEl.textContent = '适中 Temperature：流畅又有一定多样性（最常用区间）';
+    else hintEl.textContent = '高 Temperature：分布拉平，长尾低分 Token 也容易被抽中';
+
+    streamEl.innerHTML =
+      promptToks.map(t => `<span class="g-tok prompt">${t}</span>`).join('') +
+      generated.map((t, i) => {
+        if (t === '<|endoftext|>') return `<span class="g-tok eos">&lt;|endoftext|&gt; 停止</span>`;
+        const isNew = i === generated.length - 1;
+        return `<span class="g-tok ${isNew?'newest':'gen'}">${t}</span>`;
+      }).join('');
+
+    if (finished) {
+      titleEl.textContent = '模型吐出了 <|endoftext|> (EOS Token)，外部循环检测到后自动停止生成！';
+      barsEl.innerHTML = '<div style="font-size:14px;color:var(--green);padding:8px 0">✅ 这就是 ChatGPT 回答完自动停住的机制——点「Reset」再玩一次！</div>';
+      return;
+    }
+
+    titleEl.textContent = `Step ${generated.length + 1}：Next-Token 概率分布`;
+    const dist = getDistribution();
+    barsEl.innerHTML = dist.map(d => {
+      const pct = d.p * 100;
+      return `
+        <div class="p-row ${d.kept?'':'cut-bar'}">
+          <div class="p-tok">${d.t === '<|endoftext|>' ? '<code>EOS</code>' : '「'+d.t+'」'}</div>
+          <div class="p-track"><div class="p-fill" style="width:${pct.toFixed(1)}%;background:${d.kept?'var(--accent)':'#bbb'}"></div></div>
+          <div class="p-meta">${d.kept ? pct.toFixed(1)+'%' : '被 top-k 砍掉'}</div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function sampleOne(){
+    if (finished) return;
+    const dist = getDistribution();
+    let r = Math.random(), acc = 0, pick = dist[0].t;
+    for (const d of dist){
+      acc += d.p;
+      if (r <= acc) { pick = d.t; break; }
+    }
+    generated.push(pick);
+    if (pick === '<|endoftext|>' || generated.length >= 10) finished = true;
+    render();
+  }
+
+  function reset(){
+    if (timer) { clearInterval(timer); timer = null; }
+    generated = [];
+    finished = false;
+    render();
+  }
+
+  tempEl.oninput = render;
+  topkEl.oninput = render;
+  document.getElementById('s5-next').onclick = sampleOne;
+  document.getElementById('s5-auto').onclick = () => {
+    if (finished) reset();
+    if (timer) clearInterval(timer);
+    timer = setInterval(() => {
+      sampleOne();
+      if (finished) { clearInterval(timer); timer = null; }
+    }, 420);
+  };
+  document.getElementById('s5-reset').onclick = reset;
+  render();
+})();
+
+// ==================== SECTION 6: QUIZ ====================
+(function(){
+  const qs = [
+    {
+      q: '1. 训练时把 Causal Mask 关掉，为什么 train_loss 会瞬间暴跌到接近 0，但 Inference 生成文本却完全胡说八道？',
+      opts: [
+        '因为关掉 Causal Mask 后参数量翻倍了',
+        '因为训练时发生 Data Leakage，模型直接偷看到了后面的 Ground Truth；Inference 时未来还不存在，没得抄就废了',
+        '因为关掉 Causal Mask 导致 Softmax 算不出概率'
+      ],
+      ans: 1,
+      fb: '完全正确！Causal Mask 把未来位置设为 -inf，经 Softmax 后权重归零，逼着模型只能靠 Past Context 预测 Next Token。'
+    },
+    {
+      q: '2. 同一个模型，为什么把 Temperature 从 0.8 调到 0.1，每次生成的结果都变得几乎一模一样？',
+      opts: [
+        '因为低 Temperature 修改了模型训练好的权重',
+        '因为 logits 除以 0.1 会把分差放大 10 倍，Softmax 后 Top-1 Token 独占几乎 100% 概率',
+        '因为低 Temperature 会跳过 Self-Attention 计算'
+      ],
+      ans: 1,
+      fb: '直觉满分！Temperature 完全不改权重，只是 Inference Sampling 时的概率分布锐化/平滑旋钮。'
+    },
+    {
+      q: '3. 训练日志里 train_loss 一路降到 0.2，但 val_loss 从 1.1 反弹升到 1.8，这说明什么？',
+      opts: [
+        '模型越来越聪明了，继续多训几千步就行',
+        '模型正在 Overfitting：它开始死记硬背 Train Set，在没见过的新文本上 Generalization 变差了',
+        '说明 Vocab Size 太小了'
+      ],
+      ans: 1,
+      fb: '答对了！这正是留出 Validation Set 的意义——专门用来监测 Overfitting。'
+    }
+  ];
+
+  const box = document.getElementById('s6-quiz');
+  box.innerHTML = qs.map((item, qi) => `
+    <div class="quiz-item" data-qi="${qi}">
+      <div style="font-weight:700;font-size:15.5px">${item.q}</div>
+      <div class="quiz-opts">
+        ${item.opts.map((o, oi) => `<button class="q-opt" data-oi="${oi}">${o}</button>`).join('')}
+      </div>
+      <div class="q-fb">${item.fb}</div>
+    </div>
+  `).join('');
+
+  box.querySelectorAll('.quiz-item').forEach(el => {
+    const qi = +el.dataset.qi;
+    const fb = el.querySelector('.q-fb');
+    el.querySelectorAll('.q-opt').forEach(btn => {
+      btn.onclick = () => {
+        const oi = +btn.dataset.oi;
+        el.querySelectorAll('.q-opt').forEach((b, idx) => {
+          b.classList.remove('correct','wrong');
+          if (idx === qs[qi].ans) b.classList.add('correct');
+          else if (idx === oi) b.classList.add('wrong');
+        });
+        fb.classList.add('show');
+      };
+    });
+  });
+})();
+</script>
+</body>
+</html>

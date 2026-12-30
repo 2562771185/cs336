@@ -1,0 +1,1729 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第 2 站 · Tokenization 全解析：从 UTF-8 Bytes 到 Byte-level BPE</title>
+<style>
+:root{
+  --bg:#faf6ef;
+  --card:#ffffff;
+  --soft:#f5efe5;
+  --ink:#26211d;
+  --ink2:#6b6158;
+  --ink3:#9c9186;
+  --line:#e6ddd0;
+  --accent:#df5d38;
+  --accent-soft:#fff0ea;
+  --blue:#2574d8;
+  --blue-soft:#eaf3ff;
+  --green:#1f8a5b;
+  --green-soft:#e7f7ef;
+  --amber:#b87614;
+  --amber-soft:#fdf5e3;
+  --purple:#6c4bc4;
+  --purple-soft:#f1ecfe;
+  --red:#c93737;
+  --red-soft:#fdecec;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --serif:"Songti SC","Noto Serif SC",Georgia,serif;
+  --sans:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:15.5px/1.75 var(--sans);-webkit-font-smoothing:antialiased}
+main{max-width:1080px;margin:0 auto;padding:48px 24px 130px}
+h1,h2,h3{font-family:var(--serif);letter-spacing:.01em;margin:0}
+h1{font-size:39px;line-height:1.22;margin-top:8px}
+h2{font-size:26px;line-height:1.3;margin-top:6px}
+h3{font-size:16.5px;line-height:1.4;margin-bottom:8px;font-family:var(--sans);font-weight:700}
+p{margin:8px 0}
+code{font-family:var(--mono);font-size:12.8px;background:#f2ebe0;padding:2px 6px;border-radius:5px;color:#5a3222}
+.eyebrow{font:700 12px/1 var(--mono);color:var(--accent);letter-spacing:.14em;text-transform:uppercase}
+.lead{font-size:17.5px;color:var(--ink2);margin:12px 0 0;max-width:820px}
+.sub{color:var(--ink2);margin:6px 0 0;font-size:14.8px}
+
+.nav-pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.nav-pills a{font-size:13.5px;color:var(--ink);text-decoration:none;background:#fff;border:1px solid var(--line);padding:6px 13px;border-radius:999px;transition:all .15s}
+.nav-pills a:hover{border-color:var(--accent);color:var(--accent)}
+
+section{margin-top:78px;scroll-margin-top:24px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px 24px;margin-top:16px;box-shadow:0 2px 10px rgba(38,33,29,.025)}
+.takeaway{border-left:3.5px solid var(--accent);background:var(--accent-soft);padding:13px 16px;border-radius:0 12px 12px 0;margin-top:14px;font-size:14.5px}
+.takeaway b{color:var(--accent)}
+
+.row{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+.between{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+.split{display:grid;grid-template-columns:1.15fr 1fr;gap:20px;align-items:start}
+.split-eq{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+
+button{font:600 13.5px/1 var(--sans);padding:9px 14px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;transition:all .15s}
+button:hover{border-color:var(--ink)}
+button.active{background:var(--ink);border-color:var(--ink);color:#fff}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover{background:#c94d2b;border-color:#c94d2b}
+button.ghost{background:var(--soft);border-color:transparent}
+button.ghost:hover{border-color:var(--line)}
+button:disabled{opacity:.42;cursor:not-allowed}
+
+textarea,input[type=text]{width:100%;font:14.5px/1.6 var(--mono);border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fffdf9;color:var(--ink)}
+textarea:focus,input[type=text]:focus{outline:2px solid #f4bcab;border-color:var(--accent)}
+input[type=range]{accent-color:var(--accent);cursor:pointer}
+label.toggle{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;cursor:pointer;user-select:none;background:var(--soft);padding:6px 12px;border-radius:999px}
+
+/* Full Pipeline Hero Animation */
+.anim-svg-wrap{background:#fffdf9;border:1px solid var(--line);border-radius:14px;padding:12px 10px 8px;margin-top:14px;overflow-x:auto}
+.anim-svg{width:100%;min-width:780px;height:auto;display:block}
+.anim-narration{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;padding:14px 16px;border-radius:12px;background:var(--soft);border-left:4px solid var(--blue)}
+.anim-narration.mode-merge{border-left-color:var(--accent);background:var(--accent-soft)}
+.anim-narration.mode-ok{border-left-color:var(--green);background:var(--green-soft)}
+.stage-pill{display:inline-block;font:700 11px/1 var(--mono);padding:4px 8px;border-radius:999px;background:var(--blue);color:#fff;margin-right:8px}
+.stage-pill.merge{background:var(--accent)}
+.stage-pill.ok{background:var(--green)}
+.shape-tag{font:600 12px/1.3 var(--mono);color:var(--ink2);background:rgba(255,255,255,.9);border:1px solid var(--line);padding:5px 10px;border-radius:8px;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.step-dots{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.step-dot{font:600 11.5px/1 var(--mono);padding:5px 9px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink2);cursor:pointer}
+.step-dot.cur{background:var(--ink);border-color:var(--ink);color:#fff}
+.pulse-ring{animation:ringPulse 1.1s ease-out infinite}
+@keyframes ringPulse{0%{opacity:.9;r:6}100%{opacity:0;r:16}}
+
+/* Chips & Token Display */
+.chips{display:flex;flex-wrap:wrap;gap:4px;font:13.5px/1.3 var(--mono);align-items:center}
+.chip{padding:4px 7px;border-radius:6px;white-space:pre;border:1px solid rgba(0,0,0,.06);display:inline-flex;align-items:center;gap:4px}
+.c0{background:#fde3d8}.c1{background:#dbeafb}.c2{background:#dcf2e6}.c3{background:#faefc9}.c4{background:#ebe3fa}
+.chip.hot{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700}
+.chip.special{background:#2d2824;color:#ffd27d;border-color:#2d2824;font-weight:700}
+.chip.bad{background:var(--red-soft);color:var(--red);border-color:#ebb0b0}
+.chip small{font-size:10.5px;opacity:.72}
+
+/* Section 1: 4-way comparison + UTF-8 inspector */
+.cmp-table{width:100%;border-collapse:collapse;margin-top:16px}
+.cmp-table th,.cmp-table td{border-bottom:1px solid var(--line);padding:13px 10px;vertical-align:top;text-align:left}
+.cmp-table th{font-size:12.5px;color:var(--ink2);font-family:var(--mono);background:var(--soft)}
+.cmp-name b{display:block;font-size:14.5px}
+.cmp-name span{display:block;font-size:12.2px;color:var(--ink2);line-height:1.45;margin-top:2px}
+.metric-big{font:700 20px/1.2 var(--mono);color:var(--ink)}
+.metric-sub{font:12px/1.4 var(--mono);color:var(--ink2);margin-top:3px}
+.meter{height:6px;background:#eee6da;border-radius:99px;margin-top:6px;overflow:hidden}
+.meter i{display:block;height:100%;border-radius:99px}
+
+.utf8-panel{background:var(--soft);border-radius:14px;padding:16px 18px;margin-top:18px}
+.utf8-chars{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.u-btn{min-width:44px;padding:7px 9px;border-radius:10px;border:1.5px solid var(--line);background:#fff;cursor:pointer;text-align:center;font-weight:700}
+.u-btn small{display:block;font:10.5px/1.2 var(--mono);color:var(--ink2);margin-top:2px}
+.u-btn.sel{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.byte-cards{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.byte-card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:160px;font-family:var(--mono)}
+.byte-card .hex{font-size:18px;font-weight:700;color:var(--blue)}
+.byte-card .bits{font-size:12px;color:var(--ink2);margin-top:3px}
+.byte-card .dec{font-size:12px;color:var(--accent);margin-top:2px;font-weight:600}
+
+/* Section 2: Redesigned Guided BPE Lab */
+.bpe-tabs{display:flex;gap:8px;border-bottom:1.5px solid var(--line);padding-bottom:12px;margin-bottom:16px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.bpe-beat-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
+.beat-pill{padding:9px 12px;border-radius:10px;border:1.5px solid var(--line);background:#fffdf9;font-size:13px;color:var(--ink2);transition:all .2s}
+.beat-pill b{display:block;font-size:12px;font-family:var(--mono);color:var(--ink3);margin-bottom:2px}
+.beat-pill.active{border-color:var(--accent);background:var(--accent-soft);color:var(--ink);font-weight:600;box-shadow:0 3px 10px rgba(223,93,56,.12)}
+.beat-pill.active b{color:var(--accent)}
+.beat-pill.done{border-color:#9cd7bb;background:var(--green-soft);color:#145c3c}
+.beat-pill.done b{color:var(--green)}
+
+.chunk-list{display:flex;flex-direction:column;gap:9px;max-height:330px;overflow:auto;padding-right:4px}
+.chunk-row{display:flex;gap:10px;align-items:center;padding:9px 12px;background:#fffdf9;border:1px solid var(--line);border-radius:11px;flex-wrap:wrap}
+.chunk-cnt{font:700 12.5px/1 var(--mono);color:var(--blue);background:var(--blue-soft);padding:5px 8px;border-radius:999px;min-width:44px;text-align:center}
+.pair-box{display:inline-flex;align-items:center;gap:3px;padding:3px 5px;border-radius:9px;border:2px dashed var(--accent);background:var(--accent-soft);animation:pairPulse .85s ease-in-out infinite}
+@keyframes pairPulse{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(223,93,56,.25)}50%{transform:scale(1.04);box-shadow:0 0 0 5px rgba(223,93,56,0)}}
+.chip.fresh{background:var(--green);color:#fff;border-color:var(--green);font-weight:700;animation:popFresh .45s ease}
+@keyframes popFresh{0%{transform:scale(1.22)}100%{transform:scale(1)}}
+.wall-tag{font:600 11px/1 var(--mono);color:var(--ink3);background:var(--soft);padding:3px 7px;border-radius:6px;margin-left:auto}
+
+.pair-bars{display:flex;flex-direction:column;gap:7px}
+.pbar{display:grid;grid-template-columns:126px 1fr 52px;gap:8px;align-items:center;font:12.5px var(--mono);padding:3px 6px;border-radius:8px;border:1.5px solid transparent;transition:all .2s}
+.pbar .lbl{text-align:right;white-space:pre;overflow:hidden;text-overflow:ellipsis}
+.pbar .track{height:16px;background:#efe8dd;border-radius:5px;overflow:hidden}
+.pbar .fill{height:100%;background:var(--blue);border-radius:5px;transition:width .2s}
+.pbar.win{background:var(--accent-soft);border-color:var(--accent)}
+.pbar.win .fill{background:var(--accent)}
+.pbar.win .lbl,.pbar.win .cnt{color:var(--accent);font-weight:700}
+.pbar.tie .lbl{color:var(--purple);font-weight:700}
+
+.rule-table{display:flex;flex-direction:column;gap:5px;max-height:240px;overflow:auto;background:#fffdf9;border:1px solid var(--line);border-radius:11px;padding:8px}
+.rule-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:8px;font:12.5px/1.4 var(--mono);color:var(--ink2);border:1.5px solid transparent;transition:all .2s}
+.rule-row.latest{background:var(--green-soft);border-color:#9cd7bb;color:#145c3c;font-weight:700}
+.rule-row.matched{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:700}
+.enc-stage{background:#fffdf9;border:1.5px solid var(--line);border-radius:14px;padding:16px 18px;margin-top:12px}
+.enc-banner{padding:11px 14px;border-radius:10px;background:var(--soft);font-size:14px;margin-top:12px;border-left:3.5px solid var(--blue)}
+.enc-banner.hit{background:var(--accent-soft);border-left-color:var(--accent)}
+.enc-banner.done{background:var(--green-soft);border-left-color:var(--green)}
+
+/* Section 4: Vocab Tradeoff */
+.kpi-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px}
+.kpi{background:var(--soft);border-radius:12px;padding:12px 14px}
+.kpi span{display:block;font-size:12px;color:var(--ink2)}
+.kpi b{display:block;font:700 22px/1.25 var(--mono);margin-top:3px}
+.kpi small{display:block;font-size:11.5px;color:var(--ink2);margin-top:3px;line-height:1.35}
+.stack-bar{height:28px;border-radius:10px;overflow:hidden;display:flex;margin-top:12px;border:1px solid var(--line)}
+.stack-seg{height:100%;display:flex;align-items:center;justify-content:center;font:700 12px/1 var(--mono);color:#fff;white-space:nowrap;overflow:hidden;transition:width .25s}
+
+/* Section 5: Real-world Glitches */
+.glitch-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.glitch-box{background:var(--soft);border-radius:14px;padding:18px 20px}
+.side-box{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.side-box.bad{border-color:#ebb0b0;background:var(--red-soft)}
+.side-box.ok{border-color:#9cd7bb;background:var(--green-soft)}
+
+/* Section 6: Quiz */
+.quiz-item{border-top:1px solid var(--line);padding-top:16px;margin-top:16px}
+.quiz-item:first-child{border-top:none;padding-top:0;margin-top:0}
+.quiz-opts{display:grid;gap:8px;margin-top:10px}
+.q-opt{text-align:left;border-radius:12px;padding:11px 14px;font-weight:500;line-height:1.5}
+.q-opt.correct{background:var(--green-soft);border-color:var(--green);color:#145c3c}
+.q-opt.wrong{background:var(--red-soft);border-color:var(--red);color:#8f2222}
+.q-fb{margin-top:10px;font-size:14px;padding:10px 14px;border-radius:10px;background:var(--soft);display:none}
+.q-fb.show{display:block}
+
+@media (max-width:860px){
+  .split,.split-eq{grid-template-columns:1fr}
+  .kpi-grid{grid-template-columns:repeat(2,1fr)}
+  h1{font-size:29px}
+  .enc-step{grid-template-columns:1fr}
+}
+
+/* Unified 7-Stage Top Navigation */
+.site-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;margin-bottom:26px;background:#fff;border:1px solid var(--line);border-radius:14px;font-size:13px}
+.site-bar a{text-decoration:none;color:var(--ink2);padding:5px 10px;border-radius:999px;transition:all .15s;font-weight:600}
+.site-bar a:hover{background:var(--soft);color:var(--ink)}
+.site-bar a.home-link{color:var(--accent);background:var(--accent-soft)}
+.site-bar a.home-link:hover{background:var(--accent);color:#fff}
+.site-bar a.cur-stage{background:var(--ink);color:#fff}
+.site-bar .stage-links{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+</style>
+</head>
+<body>
+<main>
+  <nav class="site-bar" aria-label="全站导航">
+    <a class="home-link" href="../index.html">← 0→1→10 主页</a>
+    <div class="stage-links"><a href="stage1-blackbox.html" class="">1 · 黑盒</a><a href="stage2-bpe.html" class="cur-stage">2 · BPE</a><a href="stage3-systems.html" class="">3 · 算力</a><a href="stage4-data-scaling.html" class="">4 · 数据</a><a href="stage5-posttraining.html" class="">5 · 对齐</a><a href="stage6-reasoning.html" class="">6 · 推理</a><a href="stage7-modern-arch.html" class="">7 · 前沿</a></div>
+    <div class="stage-links"><a href="stage1-blackbox.html">← 上一站</a><a href="stage3-systems.html">下一站 →</a></div>
+  </nav>
+  <header>
+    <div class="eyebrow">LLM 0 → 1 → 10 · 第 2 站 · TOKENIZATION</div>
+    <h1>Tokenization 全解析：从 UTF-8 Bytes 到 Byte-level BPE</h1>
+    <p class="lead">为什么 M0 的 <code>CharTokenizer</code> 只能塞进 25 个英文单词？为什么 GPT-4 / Llama-3 / DeepSeek 全都用 <strong>Byte-level BPE</strong>？这一站把字节编码、Regex Pre-tokenization、Merge Rank、Special Tokens、Vocab Size 账本和 LLM 的 Tokenization 怪癖全部摊开。</p>
+
+    <nav class="nav-pills">
+      <a href="#overview">全貌联动动画</a>
+      <a href="#s1">① 4 种切法 + UTF-8 透视</a>
+      <a href="#s2">② 真实 BPE Training &amp; Encoding</a>
+      <a href="#s3">③ Special Tokens 避坑</a>
+      <a href="#s4">④ Vocab Size 工程账本</a>
+      <a href="#s5">⑤ 4 大真实 Tokenization 怪癖</a>
+      <a href="#s6">⑥ 硬核自测</a>
+    </nav>
+
+    <!-- ==================== FULL-PIPELINE OVERVIEW ANIMATION ==================== -->
+    <div class="card" id="overview" style="margin-top:24px">
+      <div class="between">
+        <div>
+          <div class="eyebrow">FULL PIPELINE · 全貌联动动画</div>
+          <h3 style="margin:4px 0 0;font-size:18px">Tokenizer 的两套完全不同的生命阶段：Train 词表 vs Runtime Encode/Decode</h3>
+        </div>
+        <div class="row">
+          <button id="ov-m-train" class="active">Stage A · Train BPE（离线造词表）</button>
+          <button id="ov-m-enc">Stage B · Runtime Encode / Decode（线上切词）</button>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:12px;justify-content:space-between">
+        <div class="row">
+          <button id="ov-play" class="primary">⏸ Pause</button>
+          <button id="ov-prev" class="ghost">◀ Prev</button>
+          <button id="ov-next" class="ghost">Next ▶</button>
+        </div>
+        <span style="font-size:13px;color:var(--ink2)">点击任意节点或步骤胶囊，定点查看精确数据形态</span>
+      </div>
+
+      <div class="anim-svg-wrap">
+        <svg id="ov-svg" class="anim-svg" viewBox="0 0 980 310"></svg>
+      </div>
+
+      <div id="ov-narr" class="anim-narration">
+        <div style="flex:1;min-width:280px">
+          <span id="ov-pill" class="stage-pill">STEP</span>
+          <strong id="ov-title"></strong>
+          <div id="ov-desc" style="font-size:14px;color:var(--ink2);margin-top:4px"></div>
+        </div>
+        <div class="row">
+          <span id="ov-shape" class="shape-tag"></span>
+          <a id="ov-jump" href="#s1" style="font-size:13px;font-weight:600;color:var(--accent);text-decoration:none;white-space:nowrap">深入实验 ↓</a>
+        </div>
+      </div>
+      <div id="ov-dots" class="step-dots"></div>
+    </div>
+  </header>
+
+  <!-- ==================== SECTION 1: 4-WAY COMPARISON & UTF-8 ==================== -->
+  <section id="s1">
+    <div class="eyebrow">DEEP DIVE 01 · WHY BYTE-LEVEL BPE?</div>
+    <h2>4 种切词方式硬碰硬 + UTF-8 Bytes 底层透视</h2>
+    <p class="sub">输入任意文本（中/英/日/代码/Emoji），同时看 Token 数量、Compression Ratio 和 <code>O(T²)</code> Self-Attention 算力代价。</p>
+    <div class="takeaway"><b>第一性原理权衡：</b>Self-Attention 的显存和算力是 <code>O(T²)</code>。如果切得太碎（UTF-8 Byte-level），1 个汉字变成 3 个 Byte Token，序列长度 <code>T</code> 暴涨 3 倍，Attention 计算量直接暴涨 <strong>9 倍</strong>！Byte-level BPE 的本质就是：<b>以 256 个 Byte 兜底（永远零 OOV），再把高频字节组合压成 Subword Token，把 <code>T</code> 压短。</b></div>
+
+    <div class="card">
+      <div class="between">
+        <strong style="font-size:14.5px">测试文本（可自由编辑）：</strong>
+        <div class="row">
+          <button class="ghost" data-s1-p="从前，有一个叫 Lily 的小女孩，she loves Python 3.13! 🚀">中英混排+Emoji</button>
+          <button class="ghost" data-s1-p="Once upon a time, there was a friendly dog named Max.">英文童话</button>
+          <button class="ghost" data-s1-p="从前，有一只胖乎乎的小兔子，名叫本尼。它很想吃胡萝卜。">中文童话</button>
+          <button class="ghost" data-s1-p="ある日、リリーという名前の小さな女の子が針を見つけました。">日文童话</button>
+          <button class="ghost" data-s1-p="def attention(q, k, v): return softmax((q @ k.T) / d**0.5) @ v">Python 代码</button>
+        </div>
+      </div>
+      <textarea id="s1-text" rows="2" style="margin-top:10px">从前，有一个叫 Lily 的小女孩，she loves Python 3.13! 🚀</textarea>
+
+      <table class="cmp-table">
+        <thead>
+          <tr>
+            <th style="width:185px">Tokenizer Strategy</th>
+            <th>Token 切分预览</th>
+            <th style="width:170px">Seq Len (T) &amp; Cost</th>
+          </tr>
+        </thead>
+        <tbody id="s1-tbody"></tbody>
+      </table>
+
+      <!-- Interactive UTF-8 Byte Inspector -->
+      <div class="utf8-panel">
+        <div class="between">
+          <div>
+            <h3 style="margin:0">🔬 UTF-8 Bytes 显微镜：为什么基础词表永远是 256？</h3>
+            <p style="font-size:13.5px;color:var(--ink2);margin:3px 0 0">点击上面文本里的任意字符，看它怎么被编码成 1～4 个 Byte（每个 Byte ∈ <code>0..255</code>）：</p>
+          </div>
+          <span id="s1-u-summary" style="font:600 12.5px var(--mono);color:var(--blue)"></span>
+        </div>
+        <div id="s1-u-chars" class="utf8-chars"></div>
+        <div id="s1-u-detail" class="byte-cards"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 2: REAL BYTE-LEVEL BPE TRAINER & ENCODER ==================== -->
+  <section id="s2">
+    <div class="eyebrow">DEEP DIVE 02 · LIVE BYTE-LEVEL BPE ENGINE</div>
+    <h2>慢动作看懂 BPE：先「造规则本 (Train)」，再「查规则本切词 (Encode)」</h2>
+    <p class="sub">把复杂的算法拆成两个独立页面、每次合并拆成 <strong>3 拍慢动作</strong>（选冠军 → 框出要合并的位置 → 焊合成新 Token），一步都不会看丢。</p>
+    <div class="takeaway"><b>先记住一句话就全通了：</b><br>
+      • <b>Tab ① Train（造词典）</b>：反复找“贴在一起次数最多的两个相邻 Token”焊成 1 个新 Token，把顺序记进 <code>Merge Table</code>。<br>
+      • <b>Tab ② Encode（用词典）</b>：来了新句子先拆回单字节，再<b>严格按 <code>Merge Table</code> 里的 Rank 顺序</b>一条条往上合并。</div>
+
+    <div class="card">
+      <!-- Top Mode Switcher -->
+      <div class="bpe-tabs">
+        <div class="row">
+          <button id="s2-tab-train" class="active">① Train BPE（造 Merge Table）</button>
+          <button id="s2-tab-enc">② Runtime Encode（查表切新句子）<span id="s2-rule-badge" style="margin-left:6px;font:700 11px var(--mono);opacity:.85">(0 rules)</span></button>
+        </div>
+        <div class="row">
+          <label class="toggle">
+            <input id="s2-show-ids" type="checkbox">
+            <span>显示底层 <code>Token ID</code></span>
+          </label>
+          <label class="toggle">
+            <input id="s2-pretok" type="checkbox" checked>
+            <span>Regex <code>Pre-tokenization</code></span>
+          </label>
+        </div>
+      </div>
+
+      <!-- ===== TAB 1: TRAIN BPE ===== -->
+      <div id="s2-pane-train">
+        <div class="between">
+          <div class="row">
+            <strong style="font-size:13.5px">选一个语料：</strong>
+            <button class="ghost" data-s2-c="low low low low low lower lower newest newest newest newest newest newest">最简入门 (low / newest)</button>
+            <button class="ghost" data-s2-c="the dog. the dog! the dog, the cat. the cat!">标点边界陷阱 (dog. / dog!)</button>
+            <button class="ghost" data-s2-c="小女孩和小猫玩，小女孩喜欢小猫，小猫喜欢小女孩。">中文（看 3 Byte 拼汉字）</button>
+          </div>
+          <div id="s2-stats" style="font:600 12.5px var(--mono);color:var(--ink2)"></div>
+        </div>
+
+        <textarea id="s2-corpus" rows="2" style="margin-top:10px">low low low low low lower lower newest newest newest newest newest newest</textarea>
+
+        <div class="between" style="margin-top:12px">
+          <div class="row">
+            <button id="s2-anim1" class="primary">▶ 慢动作合并 1 轮（推荐）</button>
+            <button id="s2-m1">⚡ 瞬间合并 1 轮</button>
+            <button id="s2-m5">▶▶ 快进 5 轮</button>
+            <button id="s2-reset" class="ghost">↺ 重置</button>
+          </div>
+          <button id="s2-goto-enc" class="ghost" style="color:var(--accent)">去 Tab ② 测试 Encode →</button>
+        </div>
+
+        <!-- 3-Beat Indicator Bar -->
+        <div class="bpe-beat-bar">
+          <div id="s2-b1" class="beat-pill"><b>STEP 1 · COUNT</b>扫描全部词块，找出频次最高的相邻 Pair</div>
+          <div id="s2-b2" class="beat-pill"><b>STEP 2 · HIGHLIGHT</b>在左侧词块里框出所有即将焊合的位置</div>
+          <div id="s2-b3" class="beat-pill"><b>STEP 3 · MERGE</b>焊成 1 个新 Token，记入右侧 Merge Table</div>
+        </div>
+
+        <div id="s2-banner" class="enc-banner" style="margin-top:12px"></div>
+
+        <div class="split" style="margin-top:16px">
+          <div>
+            <h3>① 语料词块（左侧数字 = 出现次数，<code>␣</code> = 空格）</h3>
+            <p id="s2-wall-hint" style="font-size:12.5px;color:var(--ink2);margin:0 0 8px"></p>
+            <div id="s2-chunks" class="chunk-list"></div>
+          </div>
+          <div>
+            <h3>② 相邻 Pair 频次排行（最高频胜出）</h3>
+            <div id="s2-pairs" class="pair-bars"></div>
+            <h3 style="margin-top:16px">③ Merge Table（学到的规则本，按 Rank 编号）</h3>
+            <div id="s2-merges" class="rule-table"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== TAB 2: RUNTIME ENCODE ===== -->
+      <div id="s2-pane-enc" style="display:none">
+        <div id="s2-enc-empty" style="display:none;padding:18px;border-radius:12px;background:var(--amber-soft);border:1px solid #eccf96;margin-bottom:14px">
+          <strong>当前 Merge Table 还是空的（0 条规则）！</strong>
+          <p style="font-size:14px;margin:6px 0 10px">Encode 需要依赖 Train 阶段学到的规则本才能把字节合并成 Subword。你可以回 Tab ① 慢慢点，或者直接点下面一键先训 8 轮：</p>
+          <button id="s2-quick-train" class="primary">⚡ 一键自动训练 8 轮 Merge Table</button>
+        </div>
+
+        <div class="between">
+          <div style="flex:1;min-width:240px">
+            <div style="font-size:13px;color:var(--ink2);margin-bottom:5px">输入一句要切分的新文本：</div>
+            <input id="s2-enc-in" type="text" value="lowest newest" placeholder="输入任意新句子">
+          </div>
+          <div class="row" style="align-self:flex-end">
+            <button id="s2-enc-step" class="primary">▶ 执行下一步合并</button>
+            <button id="s2-enc-play">▶▶ 自动慢放全过程</button>
+            <button id="s2-enc-reset" class="ghost">↺ 回到初始字节</button>
+          </div>
+        </div>
+
+        <div id="s2-enc-banner" class="enc-banner"></div>
+
+        <div class="split" style="margin-top:16px">
+          <div>
+            <div class="between">
+              <h3 style="margin:0">左侧：当前句子的实时 Token 序列</h3>
+              <span id="s2-enc-kpi" style="font:600 12.5px var(--mono);color:var(--blue)"></span>
+            </div>
+            <div id="s2-enc-stage" class="enc-stage"></div>
+            <p style="font-size:13px;color:var(--ink2);margin-top:10px">
+              每一步都检查当前句子里所有相邻 Pair，去右侧规则本里挑 <b>Rank 最小（最靠前）</b> 的那条执行合并，直到没有可匹配的规则为止。
+            </p>
+          </div>
+          <div>
+            <h3>右侧：冻结的 Merge Table（橙色 = 本步命中规则）</h3>
+            <div id="s2-enc-rules" class="rule-table" style="max-height:300px"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 3: SPECIAL TOKENS ==================== -->
+  <section id="s3">
+    <div class="eyebrow">DEEP DIVE 03 · SPECIAL TOKENS</div>
+    <h2>Special Tokens（<code>&lt;|endoftext|&gt;</code> / <code>&lt;|tool_call|&gt;</code>）如何防止被 BPE 切碎？</h2>
+    <p class="sub">Chat 格式、文档边界、Tool Calling 和 <code>&lt;think&gt;</code> 深度推理全部依赖 Special Tokens。下面演示两个真实的工程坑。</p>
+    <div class="takeaway"><b>两条铁律：</b><br>
+      1. 必须<b>先用 Special Tokens 把文本切开</b>，再把普通片段交给 BPE，否则 <code>&lt;|endoftext|&gt;</code> 会被切碎成 7 个普通 Token，永远无法被模型识别为原子控制信号。<br>
+      2. 如果存在重叠的 Special Tokens（如 <code>&lt;|endoftext|&gt;</code> 和 <code>&lt;|endoftext|&gt;&lt;|endoftext|&gt;</code>），构建 Regex 时必须<strong>按长度降序排列（Longest Match First）</strong>，否则短的会抢先匹配把长的截断！</div>
+
+    <div class="card">
+      <div class="between">
+        <div class="row">
+          <label class="toggle"><input id="s3-protect" type="checkbox" checked><span>先切分 Special Tokens（正常做法）</span></label>
+          <label class="toggle"><input id="s3-sortlen" type="checkbox" checked><span>Regex 按长度降序（处理重叠）</span></label>
+        </div>
+        <button class="ghost" id="s3-preset-overlap">填入重叠 Special Token 测试用例</button>
+      </div>
+      <textarea id="s3-input" rows="2" style="margin-top:12px">Story 1.<|endoftext|><|im_start|>user
+算一下 12*34<|im_end|><|tool_call|>calc<|/tool_call|></textarea>
+      <div style="margin-top:12px">
+        <div style="font-size:13px;color:var(--ink2);margin-bottom:6px">切分结果（黑底金字 = 原子 Special Token ID，红底 = 出了 Bug 被切碎/错切）：</div>
+        <div id="s3-out" class="chips"></div>
+        <p id="s3-note" style="font-size:13.5px;margin-top:10px"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 4: VOCAB SIZE ENGINEERING CALCULATOR ==================== -->
+  <section id="s4">
+    <div class="eyebrow">DEEP DIVE 04 · VOCAB SIZE TRADEOFF CALCULATOR</div>
+    <h2>Vocab Size 工程账本：为什么 GPT-2 用 50K，Llama-3 / Qwen2.5 涨到 128K–152K？</h2>
+    <p class="sub">拖动模型尺寸和 <code>Vocab Size (V)</code>，亲眼看 Embedding 参数占比如何随模型变大而剧烈变化！</p>
+    <div class="takeaway"><b>核心规律：</b><code>tok_emb</code> + <code>lm_head</code> 一共占 <code>2 × V × d_model</code> 参数（不绑权重时）。<br>
+      • 在 <b>3M 迷你模型</b> 上用 128K 词表 → 95% 参数全浪费在查表里，大脑（Transformer Blocks）几乎是空的！<br>
+      • 在 <b>70B 大模型</b> 上用 128K 词表 → Embedding 只占 <strong>~3%</strong>，却能让中/英/日/代码序列缩短 30%~60%，Attention 和推理 KV Cache 全面提速！</div>
+
+    <div class="card">
+      <div class="row" style="margin-bottom:14px">
+        <strong style="font-size:13.5px">一键套用真实模型规格：</strong>
+        <button class="ghost" data-s4-m="2882,256,4">你的 M0 中文 (3M)</button>
+        <button class="ghost" data-s4-m="50257,768,12">GPT-2 Small (124M)</button>
+        <button class="ghost" data-s4-m="32000,4096,32">Llama-2 7B</button>
+        <button class="ghost" data-s4-m="128256,4096,32">Llama-3 8B</button>
+        <button class="ghost" data-s4-m="151936,5120,64">Qwen2.5 32B</button>
+        <button class="ghost" data-s4-m="128256,8192,80">Llama-3 70B</button>
+      </div>
+
+      <div class="split-eq">
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <label style="font-size:13.5px;display:flex;justify-content:space-between;align-items:center;gap:12px">
+            <span>Vocab Size <code>V</code>：<strong id="s4-v-val">128,256</strong></span>
+            <input id="s4-v" type="range" min="256" max="200000" step="256" value="128256" style="width:210px">
+          </label>
+          <label style="font-size:13.5px;display:flex;justify-content:space-between;align-items:center;gap:12px">
+            <span>Hidden Dim <code>d_model</code>：<strong id="s4-d-val">4096</strong></span>
+            <input id="s4-d" type="range" min="256" max="8192" step="256" value="4096" style="width:210px">
+          </label>
+          <label style="font-size:13.5px;display:flex;justify-content:space-between;align-items:center;gap:12px">
+            <span>Transformer Layers <code>L</code>：<strong id="s4-l-val">32</strong></span>
+            <input id="s4-l" type="range" min="4" max="80" step="2" value="32" style="width:210px">
+          </label>
+        </div>
+        <div id="s4-verdict" style="background:var(--soft);border-radius:12px;padding:14px 16px;font-size:14px"></div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi"><span>Total Params</span><b id="s4-total">—</b><small>Embedding + Blocks + lm_head</small></div>
+        <div class="kpi"><span>Embed + lm_head</span><b id="s4-emb" style="color:var(--accent)">—</b><small id="s4-emb-pct">—</small></div>
+        <div class="kpi"><span>Transformer Blocks</span><b id="s4-blk" style="color:var(--blue)">—</b><small>真正负责思考推理的参数</small></div>
+        <div class="kpi"><span>估算 Compression</span><b id="s4-comp" style="color:var(--green)">—</b><small>bytes / token（越大视野越长）</small></div>
+      </div>
+
+      <div style="margin-top:14px;font-size:13px;color:var(--ink2)">参数占比分布（橙色 = 查表 Embedding/lm_head，蓝色 = Transformer 思考层）：</div>
+      <div class="stack-bar">
+        <div id="s4-bar-emb" class="stack-seg" style="background:var(--accent)"></div>
+        <div id="s4-bar-blk" class="stack-seg" style="background:var(--blue)"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 5: 4 FAMOUS TOKENIZATION GLITCHES ==================== -->
+  <section id="s5">
+    <div class="eyebrow">DEEP DIVE 05 · REAL-WORLD FAILURE MODES</div>
+    <h2>Tokenization 引发的 4 个经典 LLM“智障瞬间”</h2>
+    <p class="sub">很多看起来像“模型笨”的现象，罪魁祸首根本不是 Transformer，而是最前面这层 Tokenizer。</p>
+
+    <div class="card">
+      <div class="glitch-tabs">
+        <button class="active" data-g="0">① 为什么数不清 strawberry 里有几个 r？</button>
+        <button data-g="1">② Trailing Space 尾部空格陷阱</button>
+        <button data-g="2">③ 为什么算术要强制 Single-Digit Split？</button>
+        <button data-g="3">④ 中/日文 Token 税（Fertility 差异）</button>
+      </div>
+      <div id="s5-stage" class="glitch-box"></div>
+    </div>
+  </section>
+
+  <!-- ==================== SECTION 6: QUIZ ==================== -->
+  <section id="s6">
+    <div class="eyebrow">CHECKPOINT · 4 题硬核自测</div>
+    <h2>检验一下：Byte-level BPE 的工程细节都吃透了吗？</h2>
+    <div class="card" id="s6-quiz"></div>
+  </section>
+</main>
+
+<script>
+const encoder = new TextEncoder();
+const decoder = new TextDecoder('utf-8', {fatal: false});
+
+function fmtBytes(bytes){
+  // Render bytes cleanly: readable UTF-8 if valid printable, else \xHH
+  try {
+    const s = new TextDecoder('utf-8', {fatal: true}).decode(new Uint8Array(bytes));
+    if (/^[\x20-\x7e\u3000-\u9fff\u3040-\u30ff\uff00-\uffef\u{1f300}-\u{1faff}]+$/u.test(s)) {
+      return s.replace(/ /g, '␣');
+    }
+  } catch(e){}
+  return bytes.map(b => '\\x' + b.toString(16).padStart(2,'0')).join('');
+}
+
+function escapeHtml(s){
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+// ==================== SECTION 0: FULL-PIPELINE OVERVIEW ANIMATION ====================
+(function(){
+  const svg = document.getElementById('ov-svg');
+  const narrEl = document.getElementById('ov-narr');
+  const pillEl = document.getElementById('ov-pill');
+  const titleEl = document.getElementById('ov-title');
+  const descEl = document.getElementById('ov-desc');
+  const shapeEl = document.getElementById('ov-shape');
+  const jumpEl = document.getElementById('ov-jump');
+  const dotsEl = document.getElementById('ov-dots');
+  const playBtn = document.getElementById('ov-play');
+  const btnTrn = document.getElementById('ov-m-train');
+  const btnEnc = document.getElementById('ov-m-enc');
+
+  let mode = 'train';
+  let frame = 0;
+  let playing = true;
+  let timer = null;
+
+  const trainFrames = [
+    {
+      label:'1. Corpus', node:'n1', pill:'RAW CORPUS', cls:'',
+      title:'输入大规模原始语料（如英文 + 中文 + 代码）',
+      desc:'Tokenizer 是离线独立训练的，不需要 GPU 梯度下降，只需要在语料上做统计计数与贪心合并。',
+      shape:'"the dog. the dog! 从前..."', jump:'#s2', pkt:[82, 132]
+    },
+    {
+      label:'2. Pre-tokenize', node:'n2', pill:'REGEX SPLIT', cls:'',
+      title:'Regex Pre-tokenization 先切块（保留前导空格）',
+      desc:'用 GPT-4 / Llama 风格的正则先拆成独立 Chunk（如 "the", " dog", ".", "!"），禁止后续 BPE 跨越标点和词边界乱合并。',
+      shape:'["the", " dog", ".", "the", " dog", "!"]', jump:'#s2', pkt:[252, 132]
+    },
+    {
+      label:'3. UTF-8 Bytes', node:'n3', pill:'BASE VOCAB 0..255', cls:'',
+      title:'每个 Chunk 转成 UTF-8 字节序列（初始词表 = 256 个 Byte）',
+      desc:'任何语言、符号、Emoji 都无损落进 0..255，彻底消灭 OOV（Out-Of-Vocabulary）。例如 " dog" → [32, 100, 111, 103]。',
+      shape:'[32,100,111,103] × freq=2', jump:'#s1', pkt:[434, 132]
+    },
+    {
+      label:'4. Count Pairs', node:'n4', pill:'STATISTICS', cls:'mode-merge',
+      title:'统计所有 Chunk 内部相邻 Byte Pair 的总频次',
+      desc:'只在每个 Chunk 内部数相邻对，绝不跨 Chunk 统计；如果两个 Pair 频次并列，按 Lexicographical Order（字典序较大者）稳定破局。',
+      shape:'(" ","d"):2, ("d","o"):2, ("o","g"):2', jump:'#s2', pkt:[630, 132]
+    },
+    {
+      label:'5. Merge & Loop', node:'n5', pill:'GREEDY MERGE', cls:'mode-merge',
+      title:'把最高频 Pair 合并成新 Token ID（256, 257...），写入 Merge Table 并循环',
+      desc:'每合并 1 次，Vocab Size +1、有序 Merge List 追加 1 条记录，直到达到目标 Vocab Size（如 32K / 128K）。',
+      shape:'(111,103) → ID 256 ("og")', jump:'#s2', pkt:[856, 132]
+    },
+    {
+      label:'6. Artifacts', node:'loop', pill:'VOCAB + MERGES', cls:'mode-ok',
+      title:'产出 3 个冻结产物：vocab.json + merges.txt + Special Tokens',
+      desc:'循环结束后词表彻底冻结！后续 Pre-training 和 Inference 全程复用这份固定的 vocab + ordered merges。',
+      shape:'Vocab 128,000 + 256 Special Tokens', jump:'#s4', pkt:[490, 272]
+    }
+  ];
+
+  const encFrames = [
+    {
+      label:'1. Raw Text', node:'n1', pill:'RUNTIME INPUT', cls:'',
+      title:'收到用户 Prompt（可能夹杂 Special Tokens）',
+      desc:'比如 "<|im_start|>user\\n你好<|im_end|>"，直接进编码流水线。',
+      shape:'"Story.<|endoftext|>你好"', jump:'#s3', pkt:[82, 132]
+    },
+    {
+      label:'2. Special Split', node:'n2', pill:'PROTECT SPECIALS', cls:'',
+      title:'先按长度降序 Regex 抽出 Special Tokens，防止被切碎',
+      desc:'Special Token 直接映射成固定原子 ID（如 128001），剩下的普通文本才交给后面的 Pre-tokenizer。',
+      shape:'["Story.", EOS(128001), "你好"]', jump:'#s3', pkt:[252, 132]
+    },
+    {
+      label:'3. Pre-tok + Bytes', node:'n3', pill:'UTF-8 BYTES', cls:'',
+      title:'普通片段做 Regex Pre-tokenize → 转成 UTF-8 Bytes',
+      desc:'"你好" 变成 6 个 Byte [e4, bd, a0, e5, a5, bd]，每个 Byte 对应基础 ID 0..255。',
+      shape:'[228,189,160, 229,165,189]', jump:'#s1', pkt:[434, 132]
+    },
+    {
+      label:'4. Apply Merges', node:'n4', pill:'RANK PRIORITY', cls:'mode-merge',
+      title:'严格按 Merge Table 的 Rank 从小到大依次合并（核心细节！）',
+      desc:'每一步找当前序列里 Rank 最小（训练时最早学到）的可合并 Pair 合并，直到没有可应用的规则为止。',
+      shape:'6 bytes → [ID 108386 ("你好")]', jump:'#s2', pkt:[630, 132]
+    },
+    {
+      label:'5. Token IDs', node:'n5', pill:'TO TRANSFORMER', cls:'mode-ok',
+      title:'输出整数序列 Token IDs，送进模型 tok_emb 查表！',
+      desc:'模型从头到尾只看到这串整数 ID，完全看不到原始字符和字节。',
+      shape:'int[]: [9812, 13, 128001, 108386]', jump:'#s4', pkt:[856, 132]
+    },
+    {
+      label:'6. Decode Back', node:'loop', pill:'DECODE', cls:'mode-ok',
+      title:'模型采样出新 Token IDs → 查 Vocab 拼回 Bytes → UTF-8 解码成文字',
+      desc:'哪怕某个汉字被拆成 2 个不完整的 Byte Token，拼完字节后再统一 UTF-8 Decode（非法残缺字节用 U+FFFD 兜底）即可完美还原！',
+      shape:'IDs → Bytes → UTF-8 String', jump:'#s1', pkt:[490, 272]
+    }
+  ];
+
+  function getFrames(){ return mode === 'train' ? trainFrames : encFrames; }
+
+  function render(){
+    const frames = getFrames();
+    const f = frames[frame];
+    const isTrn = mode === 'train';
+
+    btnTrn.className = isTrn ? 'active' : '';
+    btnEnc.className = !isTrn ? 'active' : '';
+    playBtn.textContent = playing ? '⏸ Pause' : '▶ Play';
+
+    narrEl.className = 'anim-narration ' + f.cls;
+    pillEl.className = 'stage-pill ' + (f.cls==='mode-merge'?'merge':f.cls==='mode-ok'?'ok':'');
+    pillEl.textContent = f.pill;
+    titleEl.textContent = f.title;
+    descEl.textContent = f.desc;
+    shapeEl.textContent = f.shape;
+    jumpEl.setAttribute('href', f.jump);
+
+    dotsEl.innerHTML = frames.map((it, i) =>
+      `<button class="step-dot ${i===frame?'cur':''}" data-f="${i}">${it.label}</button>`
+    ).join('');
+    dotsEl.querySelectorAll('.step-dot').forEach(b => {
+      b.onclick = () => { frame = +b.dataset.f; playing = false; syncTimer(); render(); };
+    });
+
+    const st = (id) => {
+      if (f.node === id) {
+        if (f.cls === 'mode-merge') return {stroke:'#df5d38', fill:'#fff0ea', sw:2.8};
+        if (f.cls === 'mode-ok') return {stroke:'#1f8a5b', fill:'#e7f7ef', sw:2.8};
+        return {stroke:'#2574d8', fill:'#eaf3ff', sw:2.8};
+      }
+      return {stroke:'#d8cec0', fill:'#ffffff', sw:1.4};
+    };
+
+    const nodes = isTrn ? [
+      {id:'n1', x:16,  w:132, tag:'STEP 1', t:'Raw Corpus',      s:'TB-scale text'},
+      {id:'n2', x:176, w:152, tag:'STEP 2', t:'Pre-tokenization', s:'GPT-4 Regex Split'},
+      {id:'n3', x:356, w:156, tag:'STEP 3', t:'UTF-8 Bytes',     s:'Base IDs 0..255'},
+      {id:'n4', x:540, w:180, tag:'STEP 4', t:'Count Pair Freq', s:'+ Lex Tie-break'},
+      {id:'n5', x:748, w:216, tag:'STEP 5', t:'Merge Best Pair', s:'Add ID 256..V-1'}
+    ] : [
+      {id:'n1', x:16,  w:132, tag:'STEP 1', t:'Raw String',      s:'User Prompt'},
+      {id:'n2', x:176, w:152, tag:'STEP 2', t:'Special Split',   s:'Longest-first Regex'},
+      {id:'n3', x:356, w:156, tag:'STEP 3', t:'Pre-tok → Bytes', s:'UTF-8 0..255'},
+      {id:'n4', x:540, w:180, tag:'STEP 4', t:'Apply Merges',    s:'By Rank 0 → N'},
+      {id:'n5', x:748, w:216, tag:'STEP 5', t:'Token IDs (int[])', s:'→ tok_emb[id]'}
+    ];
+
+    const pktColor = f.cls==='mode-merge' ? '#df5d38' : f.cls==='mode-ok' ? '#1f8a5b' : '#2574d8';
+    const loopOn = f.node === 'loop';
+
+    let boxes = '';
+    let wires = '';
+    nodes.forEach((nd, i) => {
+      const s = st(nd.id);
+      if (i > 0) {
+        const prev = nodes[i-1];
+        wires += `<line x1="${prev.x+prev.w}" y1="132" x2="${nd.x-4}" y2="132" stroke="#b9aea0" stroke-width="2" marker-end="url(#arr-g)"/>`;
+      }
+      boxes += `
+        <g data-cf="${i}" style="cursor:pointer">
+          <rect x="${nd.x}" y="80" width="${nd.w}" height="104" rx="13" fill="${s.fill}" stroke="${s.stroke}" stroke-width="${s.sw}"/>
+          <text x="${nd.x+nd.w/2}" y="104" text-anchor="middle" font-size="10.5" font-weight="700" fill="#8d8277" font-family="monospace">${nd.tag}</text>
+          <text x="${nd.x+nd.w/2}" y="131" text-anchor="middle" font-size="14" font-weight="700" fill="#26211d">${nd.t}</text>
+          <text x="${nd.x+nd.w/2}" y="156" text-anchor="middle" font-size="11" fill="#6b6158" font-family="monospace">${nd.s}</text>
+        </g>
+      `;
+    });
+
+    const bottomPath = isTrn
+      ? `
+        <path d="M 856 184 L 856 266 Q 856 274 846 274 L 640 274 Q 630 274 630 266 L 630 190"
+              fill="none" stroke="${f.node==='n5'||loopOn?'#df5d38':'#dfd5c7'}" stroke-width="${f.node==='n5'||loopOn?2.8:1.6}"
+              stroke-dasharray="7 4" marker-end="url(#arr-o)"/>
+        <rect x="275" y="258" width="430" height="30" rx="15" fill="${loopOn?'#1f8a5b':'#f5efe5'}" stroke="${loopOn?'#1f8a5b':'#e6ddd0'}" data-cf="5" style="cursor:pointer"/>
+        <text x="490" y="277" text-anchor="middle" font-size="11.5" font-weight="700" fill="${loopOn?'#fff':'#5a5047'}" font-family="monospace" data-cf="5" style="cursor:pointer">
+          Loop until Vocab == Target → Freeze vocab.json + merges.txt
+        </text>
+      `
+      : `
+        <path d="M 856 184 L 856 266 Q 856 274 846 274 L 92 274 Q 82 274 82 266 L 82 190"
+              fill="none" stroke="${loopOn?'#1f8a5b':'#dfd5c7'}" stroke-width="${loopOn?2.8:1.6}"
+              stroke-dasharray="7 4" marker-end="url(#arr-gr)"/>
+        <rect x="295" y="258" width="390" height="30" rx="15" fill="${loopOn?'#1f8a5b':'#f5efe5'}" stroke="${loopOn?'#1f8a5b':'#e6ddd0'}" data-cf="5" style="cursor:pointer"/>
+        <text x="490" y="277" text-anchor="middle" font-size="11.5" font-weight="700" fill="${loopOn?'#fff':'#5a5047'}" font-family="monospace" data-cf="5" style="cursor:pointer">
+          ← Decode: Generated Token IDs → Concat Bytes → UTF-8 Text
+        </text>
+      `;
+
+    svg.innerHTML = `
+      <defs>
+        <marker id="arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 Z" fill="#9c9186"/></marker>
+        <marker id="arr-o" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 Z" fill="#df5d38"/></marker>
+        <marker id="arr-gr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 1 L9 5 L0 9 Z" fill="#1f8a5b"/></marker>
+      </defs>
+      ${wires}
+      ${boxes}
+      ${bottomPath}
+      <circle class="pulse-ring" cx="${f.pkt[0]}" cy="${f.pkt[1]}" r="8" fill="none" stroke="${pktColor}" stroke-width="2.5"/>
+      <circle cx="${f.pkt[0]}" cy="${f.pkt[1]}" r="6.5" fill="${pktColor}" stroke="#fff" stroke-width="2"/>
+    `;
+
+    svg.querySelectorAll('[data-cf]').forEach(el => {
+      el.onclick = () => { frame = +el.dataset.cf; playing = false; syncTimer(); render(); };
+    });
+  }
+
+  function advance(d){
+    const n = getFrames().length;
+    frame = (frame + d + n) % n;
+    render();
+  }
+  function syncTimer(){
+    if (timer) { clearInterval(timer); timer = null; }
+    if (playing) timer = setInterval(() => advance(1), 2100);
+  }
+
+  playBtn.onclick = () => { playing = !playing; syncTimer(); render(); };
+  document.getElementById('ov-prev').onclick = () => { playing = false; syncTimer(); advance(-1); };
+  document.getElementById('ov-next').onclick = () => { playing = false; syncTimer(); advance(1); };
+  btnTrn.onclick = () => { mode = 'train'; frame = 0; render(); };
+  btnEnc.onclick = () => { mode = 'enc'; frame = 0; render(); };
+  render();
+  syncTimer();
+})();
+
+// ==================== SECTION 1: 4-WAY COMPARISON + UTF-8 INSPECTOR ====================
+(function(){
+  const ta = document.getElementById('s1-text');
+  const tbody = document.getElementById('s1-tbody');
+  const uChars = document.getElementById('s1-u-chars');
+  const uDetail = document.getElementById('s1-u-detail');
+  const uSummary = document.getElementById('s1-u-summary');
+  let selCharIdx = 0;
+
+  // Lightweight realistic multilingual subword dictionary for side-by-side preview
+  const subwordDict = [
+    '从前','有一','一个','小女孩','小兔子','小猫','小狗','名叫','喜欢','胡萝卜','胖乎乎','每天','一起','玩耍',
+    'ある日','リリー','という','名前','小さな','女の子','見つけ','ました',
+    'Once',' upon',' time',' there',' was',' friendly',' dog',' named',' Max',' loves',' Python',' she',
+    'def',' attention',' return',' softmax',' the',' and','ing','tion','3.13'
+  ].sort((a,b) => b.length - a.length);
+
+  function simBPE(text){
+    const out = [];
+    let i = 0;
+    while (i < text.length){
+      let matched = null;
+      for (const w of subwordDict){
+        if (text.startsWith(w, i)) { matched = w; break; }
+      }
+      if (matched) {
+        out.push(matched);
+        i += matched.length;
+      } else {
+        const cp = text.codePointAt(i);
+        const ch = String.fromCodePoint(cp);
+        // Group consecutive ASCII letters into 3-4 char subwords if not in dict
+        if (/[A-Za-z]/.test(ch)) {
+          let j = i + 1;
+          while (j < text.length && j - i < 4 && /[A-Za-z]/.test(text[j])) j++;
+          out.push(text.slice(i, j));
+          i = j;
+        } else if (cp > 0xFFFF) {
+          // Emoji: often 2 byte-tokens in BPE
+          const bs = Array.from(encoder.encode(ch));
+          out.push(fmtBytes(bs.slice(0,2)));
+          out.push(fmtBytes(bs.slice(2)));
+          i += ch.length;
+        } else {
+          out.push(ch);
+          i += ch.length;
+        }
+      }
+    }
+    return out;
+  }
+
+  function render(){
+    const text = ta.value || ' ';
+    const totalBytes = encoder.encode(text).length;
+    const words = text.trim() ? text.trim().split(/\s+/) : [];
+    const chars = Array.from(text);
+    const bytes = Array.from(encoder.encode(text));
+    const bpe = simBPE(text);
+
+    const rows = [
+      {
+        name: '1. Word-level (Whitespace)',
+        desc: '按空格切。中文/日文没空格直接一整坨；"Max." 和 "Max" 算两个词；新词全部 OOV。',
+        toks: words,
+        warn: 'OOV 爆炸 · 无法处理 CJK',
+        color: '#c93737'
+      },
+      {
+        name: '2. Character-level (M0)',
+        desc: '按 Unicode 字符切。英文视野太短（128 字符 ≈ 25 词）；全 Unicode 字符表 >150,000。',
+        toks: chars,
+        warn: '英文序列长 · 仍有生僻字 OOV',
+        color: '#b87614'
+      },
+      {
+        name: '3. UTF-8 Byte-level (Vocab=256)',
+        desc: '直接用 0..255 字节。零 OOV，但 1 汉字 = 3 bytes，序列长度 T 暴涨 → O(T²) 算力爆炸！',
+        toks: bytes.map(b => b.toString(16).padStart(2,'0')),
+        warn: '0 OOV · 但 Attention 算力最贵',
+        color: '#2574d8'
+      },
+      {
+        name: '4. Byte-level BPE (现代 LLM)',
+        desc: '256 字节兜底 + 高频合并成 Subword。零 OOV，同时大幅压短 T，省显存又拉长视野！',
+        toks: bpe,
+        warn: '0 OOV · 工业界绝对主流',
+        color: '#1f8a5b'
+      }
+    ];
+
+    const maxT = Math.max(...rows.map(r => r.toks.length), 1);
+    const bpeT = Math.max(bpe.length, 1);
+
+    tbody.innerHTML = rows.map(r => {
+      const T = Math.max(r.toks.length, 1);
+      const ratio = (totalBytes / T).toFixed(2);
+      const attnX = ((T / bpeT) ** 2).toFixed(1);
+      const shown = r.toks.slice(0, 42);
+      const chips = shown.map((t, i) => `<span class="chip c${i%5}">${escapeHtml(t.replace(/ /g,'␣'))}</span>`).join('')
+        + (r.toks.length > 42 ? `<span style="font:12px var(--mono);color:var(--ink2)">...+${r.toks.length-42}</span>` : '');
+      return `
+        <tr>
+          <td class="cmp-name">
+            <b>${r.name}</b>
+            <span>${r.desc}</span>
+            <span style="color:${r.color};font-weight:600;margin-top:4px">${r.warn}</span>
+          </td>
+          <td><div class="chips">${chips}</div></td>
+          <td>
+            <div class="metric-big">${r.toks.length} <span style="font-size:12px;font-weight:500;color:var(--ink2)">tokens</span></div>
+            <div class="metric-sub">${ratio} bytes/tok</div>
+            <div class="metric-sub">O(T²) ≈ <b>${attnX}×</b> BPE</div>
+            <div class="meter"><i style="width:${(T/maxT*100).toFixed(1)}%;background:${r.color}"></i></div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+
+    // UTF-8 inspector
+    if (selCharIdx >= chars.length) selCharIdx = Math.max(0, chars.length - 1);
+    uSummary.textContent = `总计 ${chars.length} Unicode chars = ${totalBytes} UTF-8 bytes`;
+    uChars.innerHTML = chars.slice(0, 32).map((ch, i) => {
+      const bl = encoder.encode(ch).length;
+      return `<button class="u-btn ${i===selCharIdx?'sel':''}" data-ui="${i}">${escapeHtml(ch===' '?'␣':ch)}<small>${bl}B</small></button>`;
+    }).join('');
+    uChars.querySelectorAll('.u-btn').forEach(b => {
+      b.onclick = () => { selCharIdx = +b.dataset.ui; render(); };
+    });
+
+    const curCh = chars[selCharIdx] || ' ';
+    const cp = curCh.codePointAt(0);
+    const bs = Array.from(encoder.encode(curCh));
+    uDetail.innerHTML = `
+      <div class="byte-card" style="background:var(--accent-soft);border-color:#f2c1b1">
+        <div style="font-size:12px;color:var(--ink2)">Unicode Code Point</div>
+        <div class="hex" style="color:var(--accent)">U+${cp.toString(16).toUpperCase().padStart(4,'0')}</div>
+        <div class="bits">字符：「${escapeHtml(curCh===' '?'空格':curCh)}」</div>
+        <div class="dec">UTF-8 占 ${bs.length} Byte${bs.length>1?'s':''}</div>
+      </div>
+      ${bs.map((b, idx) => `
+        <div class="byte-card">
+          <div style="font-size:11.5px;color:var(--ink2)">Byte #${idx+1}</div>
+          <div class="hex">0x${b.toString(16).toUpperCase().padStart(2,'0')}</div>
+          <div class="bits">${b.toString(2).padStart(8,'0')}</div>
+          <div class="dec">Base Token ID = ${b}</div>
+        </div>
+      `).join('')}
+    `;
+  }
+
+  ta.oninput = render;
+  document.querySelectorAll('[data-s1-p]').forEach(b => {
+    b.onclick = () => { ta.value = b.dataset.s1P; selCharIdx = 0; render(); };
+  });
+  render();
+})();
+
+// ==================== SECTION 2: REDESIGNED GUIDED BPE TRAINER & ENCODER ====================
+(function(){
+  const tabTrainBtn = document.getElementById('s2-tab-train');
+  const tabEncBtn = document.getElementById('s2-tab-enc');
+  const paneTrain = document.getElementById('s2-pane-train');
+  const paneEnc = document.getElementById('s2-pane-enc');
+  const ruleBadge = document.getElementById('s2-rule-badge');
+
+  const corpusEl = document.getElementById('s2-corpus');
+  const pretokEl = document.getElementById('s2-pretok');
+  const showIdsEl = document.getElementById('s2-show-ids');
+  const chunksEl = document.getElementById('s2-chunks');
+  const wallHintEl = document.getElementById('s2-wall-hint');
+  const pairsEl = document.getElementById('s2-pairs');
+  const mergesEl = document.getElementById('s2-merges');
+  const bannerEl = document.getElementById('s2-banner');
+  const statsEl = document.getElementById('s2-stats');
+  const b1 = document.getElementById('s2-b1');
+  const b2 = document.getElementById('s2-b2');
+  const b3 = document.getElementById('s2-b3');
+
+  const encEmpty = document.getElementById('s2-enc-empty');
+  const encIn = document.getElementById('s2-enc-in');
+  const encStage = document.getElementById('s2-enc-stage');
+  const encRules = document.getElementById('s2-enc-rules');
+  const encBanner = document.getElementById('s2-enc-banner');
+  const encKpi = document.getElementById('s2-enc-kpi');
+
+  const PRETOK_RE = /'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+/gu;
+
+  let activeTab = 'train';
+  let vocab = new Map();
+  let merges = [];           // [{a, b, newId, count, tied}]
+  let mergeRank = new Map(); // "a,b" -> {rank, newId}
+  let wordFreqs = [];        // [{ids: number[], count: number}]
+
+  // Animation beat state for Train: 0=idle, 1=select winner, 2=box pairs in chunks, 3=merged fresh
+  let trainBeat = 0;
+  let pendingPair = null;    // {a, b, count, tied}
+  let lastNewId = null;
+  let animTimers = [];
+
+  // Step-by-step state for Runtime Encode
+  let encChunks = [];        // [{raw: string, ids: number[]}]
+  let encPhase = 'idle';     // 'idle' | 'boxed' | 'merged' | 'done'
+  let encMatch = null;       // {chunkIdx, rank, a, b, newId}
+  let encLastNewId = null;
+  let encStepCount = 0;
+  let encPlayTimer = null;
+
+  function clearAnim(){
+    animTimers.forEach(t => clearTimeout(t));
+    animTimers = [];
+  }
+  function stopEncPlay(){
+    if (encPlayTimer) { clearInterval(encPlayTimer); encPlayTimer = null; }
+  }
+
+  function pretokenize(text, useRegex){
+    if (!useRegex) return text ? [text] : [];
+    const m = text.match(PRETOK_RE);
+    return m ? m : (text ? [text] : []);
+  }
+
+  function compareBytesDesc(aBytes, bBytes){
+    const len = Math.min(aBytes.length, bBytes.length);
+    for (let i = 0; i < len; i++){
+      if (aBytes[i] !== bBytes[i]) return aBytes[i] - bBytes[i];
+    }
+    return aBytes.length - bBytes.length;
+  }
+
+  function tokChip(id, extraCls){
+    const txt = escapeHtml(fmtBytes(vocab.get(id)));
+    const idHtml = showIdsEl.checked ? `<small>#${id}</small>` : '';
+    const cls = extraCls || (id >= 256 ? 'c' + ((id % 4) + 1) : 'c0');
+    return `<span class="chip ${cls}">${txt}${idHtml}</span>`;
+  }
+
+  function initBPE(){
+    clearAnim();
+    stopEncPlay();
+    vocab = new Map();
+    for (let i = 0; i < 256; i++) vocab.set(i, [i]);
+    merges = [];
+    mergeRank = new Map();
+    trainBeat = 0;
+    pendingPair = null;
+    lastNewId = null;
+
+    const chunks = pretokenize(corpusEl.value, pretokEl.checked);
+    const freqMap = new Map();
+    for (const ch of chunks){
+      const bs = Array.from(encoder.encode(ch));
+      if (!bs.length) continue;
+      const key = bs.join(',');
+      if (!freqMap.has(key)) freqMap.set(key, {ids: bs, count: 0});
+      freqMap.get(key).count += 1;
+    }
+    wordFreqs = Array.from(freqMap.values()).sort((a,b) => b.count - a.count);
+    resetEncodeState();
+    renderTrain();
+    renderEncode();
+  }
+
+  function getPairCounts(){
+    const counts = new Map();
+    for (const w of wordFreqs){
+      const ids = w.ids;
+      for (let i = 0; i < ids.length - 1; i++){
+        const k = ids[i] + ',' + ids[i+1];
+        counts.set(k, (counts.get(k) || 0) + w.count);
+      }
+    }
+    const list = [];
+    for (const [k, cnt] of counts.entries()){
+      const [a, b] = k.split(',').map(Number);
+      list.push({a, b, key: k, count: cnt});
+    }
+    list.sort((x, y) => {
+      if (y.count !== x.count) return y.count - x.count;
+      const c1 = compareBytesDesc(vocab.get(y.a), vocab.get(x.a));
+      if (c1 !== 0) return c1;
+      return compareBytesDesc(vocab.get(y.b), vocab.get(x.b));
+    });
+    return list;
+  }
+
+  function commitPair(best){
+    const newId = 256 + merges.length;
+    vocab.set(newId, [...vocab.get(best.a), ...vocab.get(best.b)]);
+    merges.push({a: best.a, b: best.b, newId, count: best.count, tied: best.tied});
+    mergeRank.set(best.a + ',' + best.b, {rank: merges.length - 1, newId});
+    lastNewId = newId;
+
+    for (const w of wordFreqs){
+      const ids = w.ids;
+      const next = [];
+      let i = 0;
+      while (i < ids.length){
+        if (i < ids.length - 1 && ids[i] === best.a && ids[i+1] === best.b){
+          next.push(newId);
+          i += 2;
+        } else {
+          next.push(ids[i]);
+          i += 1;
+        }
+      }
+      w.ids = next;
+    }
+    resetEncodeState();
+  }
+
+  function instantMergeOnce(){
+    const pairs = getPairCounts();
+    if (!pairs.length || pairs[0].count < 2) return false;
+    const best = pairs[0];
+    best.tied = pairs.length > 1 && pairs[1].count === best.count;
+    commitPair(best);
+    pendingPair = null;
+    trainBeat = 3;
+    return true;
+  }
+
+  function animatedMergeOnce(){
+    clearAnim();
+    const pairs = getPairCounts();
+    if (!pairs.length || pairs[0].count < 2) {
+      trainBeat = 0; pendingPair = null; renderTrain(); return;
+    }
+    const best = {...pairs[0], tied: pairs.length > 1 && pairs[1].count === pairs[0].count};
+    // Beat 1: Highlight #1 pair in right bar chart
+    pendingPair = best;
+    lastNewId = null;
+    trainBeat = 1;
+    renderTrain();
+
+    // Beat 2: Draw dashed merge capsules around every matching adjacent pair on the left!
+    animTimers.push(setTimeout(() => {
+      trainBeat = 2;
+      renderTrain();
+    }, 650));
+
+    // Beat 3: Snap-merge into new Token & append to Merge Table!
+    animTimers.push(setTimeout(() => {
+      commitPair(best);
+      pendingPair = null;
+      trainBeat = 3;
+      renderTrain();
+      renderEncode();
+    }, 1550));
+  }
+
+  function renderTrain(){
+    const pairs = getPairCounts();
+    const totalTokens = wordFreqs.reduce((s, w) => s + w.ids.length * w.count, 0);
+    const totalBytes = encoder.encode(corpusEl.value).length;
+    statsEl.textContent = `Vocab ${256 + merges.length} | 已学 ${merges.length} 条规则 | 语料压缩 ${totalBytes}B → ${totalTokens} tok`;
+    ruleBadge.textContent = `(${merges.length} rules)`;
+
+    // Beat pills
+    b1.className = 'beat-pill ' + (trainBeat===1 ? 'active' : trainBeat>1 ? 'done' : '');
+    b2.className = 'beat-pill ' + (trainBeat===2 ? 'active' : trainBeat>2 ? 'done' : '');
+    b3.className = 'beat-pill ' + (trainBeat===3 ? 'active' : '');
+
+    // Wall hint
+    wallHintEl.innerHTML = pretokEl.checked
+      ? '🧱 <b>Pre-tokenization 已开启</b>：每行是一个独立词块，BPE <b>绝不跨越词块边界</b>合并（标点和词安全隔离）。'
+      : '<span style="color:var(--red)">⚠️ <b>Pre-tokenization 已关闭</b>：整段语料连成一条没有边界墙，BPE 会把词和标点硬焊成 <code>dog.</code> / <code>dog!</code>！</span>';
+
+    // Banner narration
+    if (trainBeat === 1 && pendingPair) {
+      const aS = escapeHtml(fmtBytes(vocab.get(pendingPair.a))), bS = escapeHtml(fmtBytes(vocab.get(pendingPair.b)));
+      bannerEl.className = 'enc-banner hit';
+      bannerEl.innerHTML = `<b>Step 1（数频次）：</b>右侧排行榜第 1 名是 <code>${aS}</code> + <code>${bS}</code>（共出现 <b>${pendingPair.count}</b> 次${pendingPair.tied?'，频次并列按字典序胜出':''}）→ 下一步去左侧圈出它们！`;
+    } else if (trainBeat === 2 && pendingPair) {
+      const aS = escapeHtml(fmtBytes(vocab.get(pendingPair.a))), bS = escapeHtml(fmtBytes(vocab.get(pendingPair.b)));
+      bannerEl.className = 'enc-banner hit';
+      bannerEl.innerHTML = `<b>Step 2（锁定目标）：</b>看左侧！所有橙色虚线框住的 <code>${aS}</code> + <code>${bS}</code> 马上要两两焊成 1 个新 Token……`;
+    } else if (trainBeat === 3 && lastNewId !== null) {
+      const m = merges[merges.length - 1];
+      bannerEl.className = 'enc-banner done';
+      bannerEl.innerHTML = `<b>Step 3（合并完成！）：</b>所有命中位置已焊成绿色新块 <code>${escapeHtml(fmtBytes(vocab.get(m.newId)))}</code>（ID ${m.newId}），同时写入右侧规则本 <b>Rank #${merges.length - 1}</b>。继续点「慢动作合并 1 轮」看下一轮！`;
+    } else if (pairs.length && pairs[0].count >= 2) {
+      const p0 = pairs[0];
+      bannerEl.className = 'enc-banner';
+      bannerEl.innerHTML = `准备就绪！所有词目前都拆成了单字节。右侧最高频 Pair 是 <code>${escapeHtml(fmtBytes(vocab.get(p0.a)))}</code> + <code>${escapeHtml(fmtBytes(vocab.get(p0.b)))}</code>（×${p0.count}），点击上方橙色按钮 <b>「▶ 慢动作合并 1 轮」</b> 看 3 步动画！`;
+    } else {
+      bannerEl.className = 'enc-banner done';
+      bannerEl.innerHTML = '✅ 所有高频 Pair（≥2 次）都已合并完毕！现在点击右上角 <b>「去 Tab ② 测试 Encode →」</b> 看看如何用这份规则本切新句子。';
+    }
+
+    // Left panel: Chunks (with dashed merge capsules during Beat 2, green fresh token during Beat 3!)
+    chunksEl.innerHTML = wordFreqs.slice(0, 14).map(w => {
+      const ids = w.ids;
+      let html = '';
+      let i = 0;
+      while (i < ids.length){
+        if (trainBeat === 2 && pendingPair && i < ids.length - 1 && ids[i] === pendingPair.a && ids[i+1] === pendingPair.b){
+          html += `<span class="pair-box">${tokChip(ids[i], 'c3')}<span style="color:var(--accent);font-weight:700;font-size:11px">+</span>${tokChip(ids[i+1], 'c3')}</span>`;
+          i += 2;
+        } else {
+          const cls = (trainBeat === 3 && ids[i] === lastNewId) ? 'fresh' : null;
+          html += tokChip(ids[i], cls);
+          i += 1;
+        }
+      }
+      const wall = pretokEl.checked ? `<span class="wall-tag">🧱 独立块</span>` : '';
+      return `<div class="chunk-row"><div class="chunk-cnt">×${w.count}</div><div class="chips">${html}</div>${wall}</div>`;
+    }).join('');
+
+    // Right top: Pair counts bar chart
+    const topPairs = pairs.slice(0, 7);
+    const maxC = topPairs.length ? topPairs[0].count : 1;
+    pairsEl.innerHTML = topPairs.length ? topPairs.map((p, i) => {
+      const isWin = pendingPair ? (p.a === pendingPair.a && p.b === pendingPair.b) : (i === 0 && p.count >= 2);
+      const isTie = !isWin && i > 0 && p.count === topPairs[0].count;
+      const lbl = `${fmtBytes(vocab.get(p.a))} + ${fmtBytes(vocab.get(p.b))}`;
+      return `
+        <div class="pbar ${isWin?'win':isTie?'tie':''}">
+          <div class="lbl" title="${escapeHtml(lbl)}">${escapeHtml(lbl)}</div>
+          <div class="track"><div class="fill" style="width:${(p.count/maxC*100).toFixed(1)}%"></div></div>
+          <div class="cnt">${p.count}${isWin && trainBeat>=1 && trainBeat<=2 ? ' ★' : isTie ? ' tie' : ''}</div>
+        </div>
+      `;
+    }).join('') : '<div style="font-size:13px;color:var(--ink2);padding:8px 0">没有频次 ≥ 2 的剩余 Pair 了。</div>';
+
+    // Right bottom: Merge Table
+    mergesEl.innerHTML = merges.length ? merges.map((m, idx) => `
+      <div class="rule-row ${idx===merges.length-1 && trainBeat===3 ? 'latest' : ''}">
+        <span><b>Rank #${idx}</b> · <code>${escapeHtml(fmtBytes(vocab.get(m.a)))}</code> + <code>${escapeHtml(fmtBytes(vocab.get(m.b)))}</code></span>
+        <span>→ <code>${escapeHtml(fmtBytes(vocab.get(m.newId)))}</code>${showIdsEl.checked?` (#${m.newId})`:''}</span>
+      </div>
+    `).join('') : '<div style="font-size:13px;color:var(--ink3);padding:8px 10px">规则本还是空的，点「慢动作合并 1 轮」写入第一条 Rank #0！</div>';
+    mergesEl.scrollTop = mergesEl.scrollHeight;
+  }
+
+  // ===== TAB 2: STEP-BY-STEP RUNTIME ENCODE =====
+  function resetEncodeState(){
+    stopEncPlay();
+    const rawChunks = pretokenize(encIn.value, pretokEl.checked);
+    encChunks = rawChunks.map(ch => ({raw: ch, ids: Array.from(encoder.encode(ch))}));
+    encPhase = 'idle';
+    encMatch = null;
+    encLastNewId = null;
+    encStepCount = 0;
+  }
+
+  function findNextEncodeMatch(){
+    // Across current chunks, find the first chunk that still has a mergeable pair, picking its smallest Rank!
+    for (let ci = 0; ci < encChunks.length; ci++){
+      const ids = encChunks[ci].ids;
+      let best = null;
+      for (let i = 0; i < ids.length - 1; i++){
+        const m = mergeRank.get(ids[i] + ',' + ids[i+1]);
+        if (m && (best === null || m.rank < best.rank)){
+          best = {chunkIdx: ci, rank: m.rank, a: ids[i], b: ids[i+1], newId: m.newId};
+        }
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+
+  function encodeNextBeat(){
+    if (merges.length === 0) return false;
+    if (encPhase === 'done') return false;
+
+    if (encPhase === 'idle' || encPhase === 'merged') {
+      const m = findNextEncodeMatch();
+      if (!m) {
+        encPhase = 'done';
+        encMatch = null;
+        encLastNewId = null;
+        renderEncode();
+        return false;
+      }
+      encMatch = m;
+      encLastNewId = null;
+      encPhase = 'boxed';
+      renderEncode();
+      return true;
+    }
+
+    if (encPhase === 'boxed' && encMatch) {
+      const c = encChunks[encMatch.chunkIdx];
+      const next = [];
+      let i = 0;
+      while (i < c.ids.length){
+        if (i < c.ids.length - 1 && c.ids[i] === encMatch.a && c.ids[i+1] === encMatch.b){
+          next.push(encMatch.newId);
+          i += 2;
+        } else {
+          next.push(c.ids[i]);
+          i += 1;
+        }
+      }
+      c.ids = next;
+      encLastNewId = encMatch.newId;
+      encStepCount += 1;
+      encPhase = 'merged';
+      renderEncode();
+      return true;
+    }
+    return false;
+  }
+
+  function renderEncode(){
+    encEmpty.style.display = merges.length === 0 ? 'block' : 'none';
+    const rawBytes = encoder.encode(encIn.value).length;
+    const curTokens = encChunks.reduce((s, c) => s + c.ids.length, 0);
+    encKpi.textContent = `${rawBytes} bytes → 当前 ${curTokens} tokens（已合并 ${encStepCount} 步）`;
+
+    if (merges.length === 0) {
+      encBanner.className = 'enc-banner';
+      encBanner.innerHTML = '尚未训练规则本（0 条规则），当前句子只能保持原始单字节状态。';
+    } else if (encPhase === 'boxed' && encMatch) {
+      const aS = escapeHtml(fmtBytes(vocab.get(encMatch.a))), bS = escapeHtml(fmtBytes(vocab.get(encMatch.b)));
+      const nS = escapeHtml(fmtBytes(vocab.get(encMatch.newId)));
+      encBanner.className = 'enc-banner hit';
+      encBanner.innerHTML = `<b>查表命中最高优先级 Rank #${encMatch.rank}！</b>在句子里框出 <code>${aS}</code> + <code>${bS}</code> → 再点一次合并成 <code>${nS}</code>！`;
+    } else if (encPhase === 'merged' && encLastNewId !== null) {
+      encBanner.className = 'enc-banner done';
+      encBanner.innerHTML = `<b>合并完成！</b>已变成绿色新块 <code>${escapeHtml(fmtBytes(vocab.get(encLastNewId)))}</code>。继续点「执行下一步合并」找下一条最小 Rank 规则！`;
+    } else if (encPhase === 'done') {
+      encBanner.className = 'enc-banner done';
+      encBanner.innerHTML = `✅ <b>Encode 结束！</b>句子里所有相邻 Pair 在右侧规则本里都查不到了，最终输出这 <b>${curTokens} 个 Token</b> 送进 Transformer！`;
+    } else {
+      encBanner.className = 'enc-banner';
+      encBanner.innerHTML = `句子已拆成原始单字节。点 <b>「▶ 执行下一步合并」</b>，看算法如何去右侧规则本里挑 <b>Rank 最小</b> 的规则一步步合并！`;
+    }
+
+    // Left strip grouped visually by chunks
+    encStage.innerHTML = encChunks.length ? `<div class="chips" style="gap:8px">${encChunks.map((c, ci) => {
+      let inner = '';
+      let i = 0;
+      while (i < c.ids.length){
+        if (encPhase === 'boxed' && encMatch && encMatch.chunkIdx === ci && i < c.ids.length - 1 && c.ids[i] === encMatch.a && c.ids[i+1] === encMatch.b){
+          inner += `<span class="pair-box">${tokChip(c.ids[i], 'c3')}<span style="color:var(--accent);font-weight:700;font-size:11px">+</span>${tokChip(c.ids[i+1], 'c3')}</span>`;
+          i += 2;
+        } else {
+          const cls = (encPhase === 'merged' && encMatch && encMatch.chunkIdx === ci && c.ids[i] === encLastNewId) ? 'fresh' : null;
+          inner += tokChip(c.ids[i], cls);
+          i += 1;
+        }
+      }
+      return `<div style="display:inline-flex;align-items:center;gap:4px;padding:5px 7px;border-radius:10px;background:var(--soft);border:1px solid var(--line)">${inner}</div>`;
+    }).join('')}</div>` : '<div style="color:var(--ink3)">请输入测试文本</div>';
+
+    // Right: Frozen Merge Table highlighting active matched rule
+    encRules.innerHTML = merges.length ? merges.map((m, idx) => {
+      const isHit = encMatch && encMatch.rank === idx && (encPhase === 'boxed' || encPhase === 'merged');
+      return `
+        <div class="rule-row ${isHit ? 'matched' : ''}">
+          <span><b>Rank #${idx}</b> · <code>${escapeHtml(fmtBytes(vocab.get(m.a)))}</code> + <code>${escapeHtml(fmtBytes(vocab.get(m.b)))}</code> → <code>${escapeHtml(fmtBytes(vocab.get(m.newId)))}</code></span>
+          <span>${isHit ? '← 本步命中!' : ''}</span>
+        </div>
+      `;
+    }).join('') : '<div style="font-size:13px;color:var(--ink3);padding:8px 10px">暂无规则</div>';
+  }
+
+  function switchTab(tab){
+    activeTab = tab;
+    clearAnim();
+    stopEncPlay();
+    tabTrainBtn.className = tab === 'train' ? 'active' : '';
+    tabEncBtn.className = tab === 'enc' ? 'active' : '';
+    paneTrain.style.display = tab === 'train' ? 'block' : 'none';
+    paneEnc.style.display = tab === 'enc' ? 'block' : 'none';
+    if (tab === 'enc') renderEncode();
+    else renderTrain();
+  }
+
+  tabTrainBtn.onclick = () => switchTab('train');
+  tabEncBtn.onclick = () => switchTab('enc');
+  document.getElementById('s2-goto-enc').onclick = () => switchTab('enc');
+
+  document.getElementById('s2-anim1').onclick = animatedMergeOnce;
+  document.getElementById('s2-m1').onclick = () => { clearAnim(); instantMergeOnce(); renderTrain(); renderEncode(); };
+  document.getElementById('s2-m5').onclick = () => { clearAnim(); for(let i=0;i<5;i++) if(!instantMergeOnce()) break; renderTrain(); renderEncode(); };
+  document.getElementById('s2-reset').onclick = initBPE;
+
+  document.getElementById('s2-quick-train').onclick = () => {
+    for (let i = 0; i < 8; i++) if (!instantMergeOnce()) break;
+    renderTrain();
+    renderEncode();
+  };
+  document.getElementById('s2-enc-step').onclick = () => { stopEncPlay(); encodeNextBeat(); };
+  document.getElementById('s2-enc-play').onclick = () => {
+    if (merges.length === 0) return;
+    if (encPhase === 'done') resetEncodeState();
+    stopEncPlay();
+    encodeNextBeat();
+    encPlayTimer = setInterval(() => {
+      if (!encodeNextBeat()) stopEncPlay();
+    }, 750);
+  };
+  document.getElementById('s2-enc-reset').onclick = () => { resetEncodeState(); renderEncode(); };
+
+  corpusEl.oninput = initBPE;
+  pretokEl.onchange = initBPE;
+  showIdsEl.onchange = () => { renderTrain(); renderEncode(); };
+  encIn.oninput = () => { resetEncodeState(); renderEncode(); };
+
+  document.querySelectorAll('[data-s2-c]').forEach(b => {
+    b.onclick = () => {
+      corpusEl.value = b.dataset.s2C;
+      if (corpusEl.value.includes('小女孩')) encIn.value = '小女孩和小猫';
+      else if (corpusEl.value.includes('dog')) encIn.value = 'the dog! the cat.';
+      else encIn.value = 'lowest newest';
+      initBPE();
+    };
+  });
+  initBPE();
+})();
+
+// ==================== SECTION 3: SPECIAL TOKENS ====================
+(function(){
+  const inputEl = document.getElementById('s3-input');
+  const protectEl = document.getElementById('s3-protect');
+  const sortEl = document.getElementById('s3-sortlen');
+  const outEl = document.getElementById('s3-out');
+  const noteEl = document.getElementById('s3-note');
+
+  const specials = [
+    {t:'<|endoftext|>', id:128001},
+    {t:'<|endoftext|><|endoftext|>', id:128009},
+    {t:'<|im_start|>', id:128002},
+    {t:'<|im_end|>', id:128003},
+    {t:'<|tool_call|>', id:128004},
+    {t:'<|/tool_call|>', id:128005}
+  ];
+  const spMap = new Map(specials.map(s => [s.t, s.id]));
+
+  function escRe(s){ return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+  function mockNormalChunks(s){
+    return s.match(/<\|[^|]+\|>|[A-Za-z]+|\d+|\s+|[^\sA-Za-z\d]/g) || [];
+  }
+
+  function render(){
+    const text = inputEl.value;
+    const protect = protectEl.checked;
+    const sortLen = sortEl.checked;
+    const chips = [];
+
+    if (!protect) {
+      // Shred special tokens into pieces!
+      const pieces = text.match(/<|\||>|\/|[A-Za-z]+|\d+|\s+|[^\sA-Za-z\d]/g) || [];
+      for (const p of pieces){
+        const isShredded = '<|>/'.includes(p) || ['endoftext','im','start','end','tool','call'].includes(p);
+        chips.push(`<span class="chip ${isShredded?'bad':'c1'}">${escapeHtml(p.replace(/\n/g,'↵'))}</span>`);
+      }
+      noteEl.innerHTML = '<strong style="color:var(--red)">❌ Bug 发生！</strong>没先切分 Special Tokens，<code>&lt;|endoftext|&gt;</code> 和 <code>&lt;|tool_call|&gt;</code> 全被切成了普通碎片，模型永远学不会把它们当成原子控制指令。';
+    } else {
+      const ordered = sortLen
+        ? [...specials].sort((a,b) => b.t.length - a.t.length)
+        : [...specials]; // deliberately puts shorter <|endoftext|> before <|endoftext|><|endoftext|>!
+      const re = new RegExp('(' + ordered.map(s => escRe(s.t)).join('|') + ')', 'g');
+      const parts = text.split(re).filter(Boolean);
+      let overlapBug = false;
+      for (const part of parts){
+        if (spMap.has(part)) {
+          const id = spMap.get(part);
+          if (!sortLen && part === '<|endoftext|>' && text.includes('<|endoftext|><|endoftext|>')) {
+            overlapBug = true;
+            chips.push(`<span class="chip bad">${escapeHtml(part)}<small>#${id} 错切!</small></span>`);
+          } else {
+            chips.push(`<span class="chip special">${escapeHtml(part)}<small>#${id}</small></span>`);
+          }
+        } else {
+          for (const tok of mockNormalChunks(part)){
+            chips.push(`<span class="chip c2">${escapeHtml(tok.replace(/\n/g,'↵').replace(/ /g,'␣'))}</span>`);
+          }
+        }
+      }
+      if (overlapBug) {
+        noteEl.innerHTML = '<strong style="color:var(--red)">⚠️ 重叠 Bug 暴露！</strong>Regex 没按长度降序，短的 <code>&lt;|endoftext|&gt;</code> (#128001) 抢先匹配了两次，导致双倍结束符 <code>#128009</code> 永远匹配不到！';
+      } else {
+        noteEl.innerHTML = '<strong style="color:var(--green)">✅ 正确处理：</strong>每个 Special Token 都被保护为不可拆分的原子 ID，只有普通文本才进入后续 BPE。';
+      }
+    }
+    outEl.innerHTML = chips.join('');
+  }
+
+  inputEl.oninput = render;
+  protectEl.onchange = render;
+  sortEl.onchange = render;
+  document.getElementById('s3-preset-overlap').onclick = () => {
+    inputEl.value = 'Doc A<|endoftext|><|endoftext|>Doc B<|endoftext|>';
+    sortEl.checked = false;
+    protectEl.checked = true;
+    render();
+  };
+  render();
+})();
+
+// ==================== SECTION 4: VOCAB SIZE CALCULATOR ====================
+(function(){
+  const vEl = document.getElementById('s4-v');
+  const dEl = document.getElementById('s4-d');
+  const lEl = document.getElementById('s4-l');
+  const vVal = document.getElementById('s4-v-val');
+  const dVal = document.getElementById('s4-d-val');
+  const lVal = document.getElementById('s4-l-val');
+  const totalEl = document.getElementById('s4-total');
+  const embEl = document.getElementById('s4-emb');
+  const embPctEl = document.getElementById('s4-emb-pct');
+  const blkEl = document.getElementById('s4-blk');
+  const compEl = document.getElementById('s4-comp');
+  const barEmb = document.getElementById('s4-bar-emb');
+  const barBlk = document.getElementById('s4-bar-blk');
+  const verdictEl = document.getElementById('s4-verdict');
+
+  function fmtParams(n){
+    if (n >= 1e9) return (n/1e9).toFixed(2) + 'B';
+    return (n/1e6).toFixed(1) + 'M';
+  }
+
+  function render(){
+    const V = +vEl.value, d = +dEl.value, L = +lEl.value;
+    vVal.textContent = V.toLocaleString();
+    dVal.textContent = d;
+    lVal.textContent = L;
+
+    // Untied tok_emb + lm_head = 2 * V * d
+    const embParams = 2 * V * d;
+    // Standard Llama-style Transformer Block ≈ 4*d^2 (Attn) + 3*d*(8/3*d) (SwiGLU) = 12 * d^2 per layer
+    const blkParams = L * 12 * d * d;
+    const total = embParams + blkParams;
+    const embPct = (embParams / total) * 100;
+    const blkPct = 100 - embPct;
+    // Empirical bytes/token curve: log2(V/256) scaling from ~1.0 to ~4.6 bytes/tok
+    const comp = (1.0 + 0.36 * Math.log2(Math.max(1, V / 256))).toFixed(2);
+
+    totalEl.textContent = fmtParams(total);
+    embEl.textContent = fmtParams(embParams);
+    embPctEl.textContent = `占总参数 ${embPct.toFixed(1)}%`;
+    blkEl.textContent = fmtParams(blkParams);
+    compEl.textContent = comp + ' B/tok';
+
+    barEmb.style.width = Math.max(2, embPct).toFixed(1) + '%';
+    barEmb.textContent = embPct >= 10 ? `Embed ${embPct.toFixed(1)}%` : '';
+    barBlk.style.width = Math.max(2, blkPct).toFixed(1) + '%';
+    barBlk.textContent = blkPct >= 14 ? `Transformer Blocks ${blkPct.toFixed(1)}%` : '';
+
+    if (embPct > 50) {
+      verdictEl.innerHTML = `<strong style="color:var(--red)">⚠️ 严重头重脚轻（Embedding 占 ${embPct.toFixed(1)}%）</strong><p style="margin:6px 0 0">小模型配超大 Vocab，大部分参数和显存全浪费在查表层，真正做推理的 Transformer Layers 反而很小！而且训练数据不够大时，大量低频 Token 根本得不到充分梯度。</p>`;
+    } else if (V < 8000) {
+      verdictEl.innerHTML = `<strong style="color:var(--amber)">⚡ 小词表（V=${V.toLocaleString()}）</strong><p style="margin:6px 0 0">Embedding 很轻，适合极小模型或单语种玩具实验；但面对多语言/代码时 Compression Ratio 偏低，会浪费大量 Context Window 和 <code>O(T²)</code> Attention 算力。</p>`;
+    } else if (embPct < 15) {
+      verdictEl.innerHTML = `<strong style="color:var(--green)">✅ 现代大模型甜点区（Embedding 仅占 ${embPct.toFixed(1)}%）</strong><p style="margin:6px 0 0">参数几乎全花在 Transformer 思考层，同时享受 <strong>${comp} bytes/token</strong> 的高压缩率，中/英/日/代码全部受益——这就是 Llama-3 (128K) 与 Qwen2.5 (152K) 的设计哲学。</p>`;
+    } else {
+      verdictEl.innerHTML = `<strong style="color:var(--blue)">👍 均衡配置（Embedding 占 ${embPct.toFixed(1)}%）</strong><p style="margin:6px 0 0">中小型模型常见配比（类似 GPT-2 / Llama-2）。如果希望进一步省显存，常用技巧是 <b>Weight Tying</b>（让 <code>tok_emb</code> 和 <code>lm_head</code> 共享同一张权重矩阵，查表参数直接减半）。</p>`;
+    }
+  }
+
+  [vEl, dEl, lEl].forEach(el => el.oninput = render);
+  document.querySelectorAll('[data-s4-m]').forEach(b => {
+    b.onclick = () => {
+      const [v, d, l] = b.dataset.s4M.split(',').map(Number);
+      vEl.value = v; dEl.value = d; lEl.value = l;
+      render();
+    };
+  });
+  render();
+})();
+
+// ==================== SECTION 5: 4 FAMOUS TOKENIZATION GLITCHES ====================
+(function(){
+  const stage = document.getElementById('s5-stage');
+  const glitches = [
+    {
+      html: `
+        <h3 style="margin-top:0">① 为什么 GPT-4 / Claude 经常数不清 "strawberry" 里有几个 r？</h3>
+        <p style="font-size:14.5px">人类看到的是 10 个字母 <code>s-t-r-a-w-b-e-r-r-y</code>，但 Transformer <b>从来没见过字母</b>——它只收到 3 个孤立的整数 ID：</p>
+        <div class="split-eq" style="margin-top:12px">
+          <div class="side-box ok">
+            <b>人类视角（10 个字母）</b>
+            <div class="chips" style="margin-top:8px">
+              <span class="chip c1">s</span><span class="chip c1">t</span><span class="chip hot">r</span><span class="chip c1">a</span><span class="chip c1">w</span><span class="chip c1">b</span><span class="chip c1">e</span><span class="chip hot">r</span><span class="chip hot">r</span><span class="chip c1">y</span>
+            </div>
+            <p style="font-size:13px;color:var(--ink2);margin-top:8px">一眼扫过去数出 3 个 r。</p>
+          </div>
+          <div class="side-box bad">
+            <b>LLM 实际看到的输入（3 个黑盒 ID）</b>
+            <div class="chips" style="margin-top:8px">
+              <span class="chip c0">str<small>#496</small></span>
+              <span class="chip c2">aw<small>#675</small></span>
+              <span class="chip c4">berry<small>#15717</small></span>
+            </div>
+            <p style="font-size:13px;color:var(--ink2);margin-top:8px">对模型来说 <code>#15717</code> 就是一个 4096 维向量，它必须靠预训练死记“15717 这个编号里面藏着两个 r”，稍微走神就会数成 2 个！</p>
+          </div>
+        </div>
+      `
+    },
+    {
+      html: `
+        <h3 style="margin-top:0">② Trailing Space 陷阱：Prompt 末尾多打一个空格，生成质量暴跌！</h3>
+        <p style="font-size:14.5px">因为 GPT-style Pre-tokenization 会把空格绑定到<strong>下一个词的前面</strong>（<code>" cat"</code> 是 1 个高频 Token）。如果你在 Prompt 结尾手滑多打一个空格：</p>
+        <div class="split-eq" style="margin-top:12px">
+          <div class="side-box ok">
+            <b>正常 Prompt：<code>"Once upon a"</code></b>
+            <div class="chips" style="margin-top:8px">
+              <span class="chip c1">Once</span><span class="chip c2">␣upon</span><span class="chip c3">␣a</span>
+              <span style="font:700 13px var(--mono);color:var(--green)">→ 下一步自然预测</span>
+              <span class="chip hot">␣time</span>
+            </div>
+            <p style="font-size:13px;color:var(--ink2);margin-top:8px">训练数据里 <code>"␣a"</code> 后面紧跟 <code>"␣time"</code> 出现过无数次，预测极稳。</p>
+          </div>
+          <div class="side-box bad">
+            <b>手滑多打空格：<code>"Once upon a "</code></b>
+            <div class="chips" style="margin-top:8px">
+              <span class="chip c1">Once</span><span class="chip c2">␣upon</span><span class="chip c3">␣a</span><span class="chip bad">␣<small>#220 孤立空格</small></span>
+              <span style="font:700 13px var(--mono);color:var(--red)">→ 被迫预测</span>
+              <span class="chip bad">time<small>无空格版!</small></span>
+            </div>
+            <p style="font-size:13px;color:var(--ink2);margin-top:8px">训练语料里几乎从未出现过 <code>[␣a, 孤立␣, 无空格time]</code> 这种切分！模型瞬间落入分布外（Out-Of-Distribution），输出直接飘掉。</p>
+          </div>
+        </div>
+      `
+    },
+    {
+      html: `
+        <h3 style="margin-top:0">③ 算术为什么难？从任意多位切分 → Single-Digit Splitting</h3>
+        <p style="font-size:14.5px">同样做加法 <code>12345 + 67890</code>，不同的数字切分策略直接决定 Attention 能不能对齐个位、十位、百位：</p>
+        <div class="split-eq" style="margin-top:12px">
+          <div class="side-box bad">
+            <b>GPT-2 / GPT-3（任意合并数字）</b>
+            <div class="chips" style="margin-top:8px">
+              <span class="chip bad">123</span><span class="chip bad">45</span><span class="chip c1">␣+</span><span class="chip bad">␣67</span><span class="chip bad">890</span>
+            </div>
+            <p style="font-size:13px;color:var(--ink2);margin-top:8px">左边是 3+2 位，右边是 2+3 位——个位 <code>5</code> 和 <code>0</code> 甚至不在对齐的边界上，模型算大数加法极易出错！</p>
+          </div>
+          <div class="side-box ok">
+            <b>Llama-2 / DeepSeek（强制每 1 位切 1 个 Token）</b>
+            <div class="chips" style="margin-top:8px">
+              <span class="chip c2">1</span><span class="chip c2">2</span><span class="chip c2">3</span><span class="chip c2">4</span><span class="chip c2">5</span>
+              <span class="chip c1">+</span>
+              <span class="chip c3">6</span><span class="chip c3">7</span><span class="chip c3">8</span><span class="chip c3">9</span><span class="chip c3">0</span>
+            </div>
+            <p style="font-size:13px;color:var(--ink2);margin-top:8px">在 Pre-tokenization Regex 里强制 <code>\\p{N}</code> 单字切分（或 GPT-4/Llama-3 最多 3 位一组 <code>\\p{N}{1,3}</code>），数字位对齐后数学能力大幅跃升。</p>
+          </div>
+        </div>
+      `
+    },
+    {
+      html: `
+        <h3 style="margin-top:0">④ 中/日文 Token 税：同样的意思，不同词表花费差 3～4 倍！</h3>
+        <p style="font-size:14.5px">以这句话为例：<code>「机器学习让计算机从数据中自动发现规律。」</code>（19 个汉字 = 57 UTF-8 bytes）</p>
+        <div class="split-eq" style="margin-top:12px">
+          <div class="side-box bad">
+            <b>英文主导小词表（如 Llama-2 · 32K Vocab）</b>
+            <div style="font:700 22px var(--mono);color:var(--red);margin:6px 0">~38 Tokens（2.0 tokens / 汉字）</div>
+            <div class="chips">
+              <span class="chip bad">\\xe6\\x9c</span><span class="chip bad">\\xba</span><span class="chip bad">\\xe5\\x99</span><span class="chip bad">\\xa8</span><span class="chip c1">学</span><span class="chip bad">\\xe4\\xb9</span><span class="chip bad">\\xa0</span><span class="chip c0">...</span>
+            </div>
+            <p style="font-size:13px;color:var(--ink2);margin-top:8px">大部分汉字都没进词表，直接退化成零散 UTF-8 Byte Tokens！同等 Context Window 只能装 1/3 的中文内容，推理速度慢 3 倍、API 贵 3 倍。</p>
+          </div>
+          <div class="side-box ok">
+            <b>多语言大词表（如 Qwen2.5 · 152K / DeepSeek · 128K）</b>
+            <div style="font:700 22px var(--mono);color:var(--green);margin:6px 0">~10 Tokens（0.52 tokens / 汉字）</div>
+            <div class="chips">
+              <span class="chip c2">机器</span><span class="chip c1">学习</span><span class="chip c3">让</span><span class="chip c4">计算机</span><span class="chip c0">从</span><span class="chip c2">数据</span><span class="chip c1">中</span><span class="chip c3">自动</span><span class="chip c4">发现</span><span class="chip c0">规律</span><span class="chip c1">。</span>
+            </div>
+            <p style="font-size:13px;color:var(--ink2);margin-top:8px">高频中文词直接整词 1 个 Token！压缩率比 Llama-2 高近 <strong>4 倍</strong>，不仅省钱提速，还能让模型在同样步数内“看懂”更长篇幅的中文文档。</p>
+          </div>
+        </div>
+      `
+    }
+  ];
+
+  function show(i){
+    stage.innerHTML = glitches[i].html;
+    document.querySelectorAll('[data-g]').forEach((b, idx) => b.className = idx===i ? 'active' : '');
+  }
+  document.querySelectorAll('[data-g]').forEach(b => { b.onclick = () => show(+b.dataset.g); });
+  show(0);
+})();
+
+// ==================== SECTION 6: QUIZ ====================
+(function(){
+  const qs = [
+    {
+      q: '1. 为什么现代 LLM 都用 Byte-level BPE（从 256 个 UTF-8 Byte 起步），而不是直接用 Unicode Character-level BPE？',
+      opts: [
+        '因为 Byte-level BPE 永远不会遇到 OOV（任何语言/Emoji 都能拆成 0..255 字节），且基础词表只需 256，不会因为十几万个生僻 Unicode 字符撑爆 Embedding 表',
+        '因为 Byte-level BPE 产生的 Token 数量一定比 Character-level 更长',
+        '因为 Python 不支持 Unicode 字符串'
+      ],
+      ans: 0,
+      fb: '完全正确！256 个字节就能无损覆盖全人类所有文字、代码和 Emoji，彻底消灭 <unk>（OOV），同时把珍贵的 Vocab 配额留给真正高频的 Subword。'
+    },
+    {
+      q: '2. 训练 BPE 时为什么必须先做 Regex Pre-tokenization？',
+      opts: [
+        '为了把所有标点符号全部删除',
+        '防止 BPE 跨越词与标点边界乱合并（比如生成 "dog."、"dog!"、"dog," 这类低效重复 Token），并顺带加速并行统计',
+        '因为 Regex 可以替代 Self-Attention'
+      ],
+      ans: 1,
+      fb: '精准！Pre-tokenization 划定了“合并的护栏”，保证语义单元干净，同时让语料可以按 Chunk 计数大幅加速 BPE 训练。'
+    },
+    {
+      q: '3. 用训练好的 BPE Tokenizer 去 Encode 一句新文本时，应该按什么顺序执行合并？',
+      opts: [
+        '统计这句新文本里哪个 Pair 出现最多，先合并那个',
+        '严格按训练产出的 Merge Table 里的 Rank 顺序（训练时最早学到的 Pair 优先级最高）依次合并',
+        '从右往左随机合并'
+      ],
+      ans: 1,
+      fb: '核心中的核心！如果按新句子的局部频次合并，同一个词在不同句子里会被切出完全不同的 Token ID，模型权重就彻底乱套了。'
+    },
+    {
+      q: '4. 同样用 128K Vocab Size，为什么在 70B 大模型上非常划算，但在 3M 迷你模型上是灾难？',
+      opts: [
+        '因为 3M 模型不支持 UTF-8',
+        '因为 Embedding + lm_head 参数量 = 2 × V × d_model，在 70B 模型里只占 ~3%，却在 3M 模型里吃掉 90%+ 参数，而且小语料根本训不动 128K 个 Embedding 向量',
+        '因为 70B 模型不需要 lm_head'
+      ],
+      ans: 1,
+      fb: '彻底通透！Vocab Size 必须和模型规模、数据规模、多语言需求一起算工程账。'
+    }
+  ];
+
+  const box = document.getElementById('s6-quiz');
+  box.innerHTML = qs.map((item, qi) => `
+    <div class="quiz-item" data-qi="${qi}">
+      <div style="font-weight:700;font-size:15.5px">${item.q}</div>
+      <div class="quiz-opts">
+        ${item.opts.map((o, oi) => `<button class="q-opt" data-oi="${oi}">${o}</button>`).join('')}
+      </div>
+      <div class="q-fb">${item.fb}</div>
+    </div>
+  `).join('');
+
+  box.querySelectorAll('.quiz-item').forEach(el => {
+    const qi = +el.dataset.qi;
+    const fb = el.querySelector('.q-fb');
+    el.querySelectorAll('.q-opt').forEach(btn => {
+      btn.onclick = () => {
+        const oi = +btn.dataset.oi;
+        el.querySelectorAll('.q-opt').forEach((b, idx) => {
+          b.classList.remove('correct','wrong');
+          if (idx === qs[qi].ans) b.classList.add('correct');
+          else if (idx === oi) b.classList.add('wrong');
+        });
+        fb.classList.add('show');
+      };
+    });
+  });
+})();
+</script>
+</body>
+</html>
